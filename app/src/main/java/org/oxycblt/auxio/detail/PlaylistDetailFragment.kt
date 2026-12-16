@@ -182,6 +182,18 @@ class PlaylistDetailFragment :
         detailModel.startPlaylistEdit()
     }
 
+    override fun onAddSong() {
+        val playlist = detailModel.currentPlaylist.value ?: return
+        findNavController().navigateSafe(
+            PlaylistDetailFragmentDirections.addSongToPlaylist(playlist.uid),
+        )
+    }
+
+    override fun onAddSection() {
+        // Sections are not supported yet, so this intentionally does nothing for now.
+        L.d("Add section selected, but playlist sections are not implemented yet")
+    }
+
     override fun onPickUp(viewHolder: RecyclerView.ViewHolder) {
         requireNotNull(touchHelper) { "ItemTouchHelper was not available" }.startDrag(viewHolder)
     }
