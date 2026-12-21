@@ -21,8 +21,10 @@ package org.oxycblt.auxio.detail.list
 import android.annotation.SuppressLint
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
+import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.StringRes
+import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.TooltipCompat
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
@@ -30,6 +32,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.R as MR
 import com.google.android.material.shape.MaterialShapeDrawable
 import org.oxycblt.auxio.IntegerTable
+import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.ItemEditHeaderBinding
 import org.oxycblt.auxio.databinding.ItemEditableSongBinding
 import org.oxycblt.auxio.list.EditableListListener
@@ -107,6 +110,12 @@ class PlaylistDetailListAdapter(private val listener: Listener) :
     interface Listener : DetailListAdapter.Listener<Song>, EditableListListener {
         /** Called when the "edit" option is selected in the edit header. */
         fun onStartEdit()
+
+        /** Called when the user selects "add a song" from the edit header's add menu. */
+        fun onAddSong()
+
+        /** Called when the user selects "add a section" from the edit header's add menu. */
+        fun onAddSection()
     }
 
     /**
@@ -173,10 +182,37 @@ private class EditHeaderViewHolder private constructor(private val binding: Item
             TooltipCompat.setTooltipText(this, contentDescription)
             setOnClickListener { listener.onStartEdit() }
         }
+        binding.headerAdd.apply {
+            TooltipCompat.setTooltipText(this, contentDescription)
+            setOnClickListener { showAddMenu(it, listener) }
+        }
         binding.headerSort.apply {
             TooltipCompat.setTooltipText(this, contentDescription)
             setOnClickListener { listener.onOpenSortMenu() }
         }
+    }
+
+    /**
+     * Show the add menu anchored to the header's add button, with options to add a song or a
+     * section to the playlist.
+     */
+    private fun showAddMenu(anchor: View, listener: PlaylistDetailListAdapter.Listener) {
+        val popup = PopupMenu(anchor.context, anchor)
+        popup.menuInflater.inflate(R.menu.playlist_add, popup.menu)
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                R.id.action_add_song -> {
+                    listener.onAddSong()
+                    true
+                }
+                R.id.action_add_section -> {
+                    listener.onAddSection()
+                    true
+                }
+                else -> false
+            }
+        }
+        popup.show()
     }
 
     override fun updateEditing(editing: Boolean) {

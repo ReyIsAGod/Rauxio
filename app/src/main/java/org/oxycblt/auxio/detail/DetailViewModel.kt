@@ -504,6 +504,28 @@ constructor(
         )
     }
 
+    /**
+     * (Visually) add a [Song] to the end of the playlist being edited. Does nothing if not in an
+     * editing session. The song is only persisted once the editing session is saved.
+     *
+     * @param song The [Song] to add to the edited playlist.
+     */
+    fun addSongToEditedPlaylist(song: Song) {
+        val playlist = currentPlaylist.value ?: return
+        val editedPlaylist = (editedPlaylist.value ?: return).toMutableList()
+        val wasEmpty = editedPlaylist.isEmpty()
+        editedPlaylist.add(song)
+        this.editedPlaylist.value = editedPlaylist
+        // Account for the edit header at position 0.
+        val instructions =
+            if (wasEmpty) {
+                UpdateInstructions.Diff
+            } else {
+                UpdateInstructions.Add(editedPlaylist.size, 1)
+            }
+        refreshPlaylist(playlist.uid, instructions)
+    }
+
     private fun refreshAudioInfo(song: Song) {
         currentSongProperties.value = buildList {
             add(SongProperty(R.string.lbl_name, SongProperty.Value.MusicName(song)))
