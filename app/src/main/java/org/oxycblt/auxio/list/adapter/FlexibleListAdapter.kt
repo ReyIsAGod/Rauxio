@@ -97,6 +97,9 @@ sealed interface UpdateInstructions {
      */
     data class Move(val from: Int, val to: Int) : UpdateInstructions
 
+    /** Change a set of existing items in place without removing or re-inserting them. */
+    data class Change(val at: Int, val count: Int) : UpdateInstructions
+
     /**
      * Remove an item.
      *
@@ -153,6 +156,11 @@ private class FlexibleListDiffer<T>(
             is UpdateInstructions.Move -> {
                 currentList = newList
                 updateCallback.onMoved(instructions.from, instructions.to)
+                callback?.invoke()
+            }
+            is UpdateInstructions.Change -> {
+                currentList = newList
+                updateCallback.onChanged(instructions.at, instructions.count, null)
                 callback?.invoke()
             }
             is UpdateInstructions.Remove -> {

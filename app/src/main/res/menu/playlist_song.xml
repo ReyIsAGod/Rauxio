@@ -21,6 +21,14 @@
         android:icon="@drawable/ic_playlist_add_24"
         android:title="@string/lbl_playlist_add" />
     <item
+        android:id="@+id/action_move_to_section"
+        android:icon="@drawable/ic_up_24"
+        android:title="@string/lbl_move_to_section" />
+    <item
+        android:id="@+id/action_duplicate_to_section"
+        android:icon="@drawable/ic_copy_24"
+        android:title="@string/lbl_duplicate_to_section" />
+    <item
         android:id="@+id/action_artist_details"
         android:icon="@drawable/ic_artist_24"
         android:title="@string/lbl_artist_details" />

@@ -57,6 +57,7 @@ import org.oxycblt.auxio.playback.OpenPanel
 import org.oxycblt.auxio.playback.PlaybackBottomSheetBehavior
 import org.oxycblt.auxio.playback.PlaybackViewModel
 import org.oxycblt.auxio.playback.queue.QueueBottomSheetBehavior
+import org.oxycblt.auxio.detail.WorkingPlaylistSection
 import org.oxycblt.auxio.ui.DialogAwareNavigationListener
 import org.oxycblt.auxio.ui.UISettings
 import org.oxycblt.auxio.ui.ViewBindingFragment
@@ -214,7 +215,7 @@ class MainFragment :
         // FIXME: This is a consequence of sharing events across several consumers. There has to be
         //  a better way of doing this.
         collect(detailModel.toShow.flow, ::handleShow)
-        collectImmediately(detailModel.editedPlaylist, detailBackCallback::invalidateEnabled)
+        collectImmediately(detailModel.playlistSections, detailBackCallback::invalidateEnabled)
         collectImmediately(homeModel.showOuter.flow, ::handleShowOuter)
         collectImmediately(homeModel.currentTabType, ::updateCurrentTab)
         collectImmediately(homeModel.songList, homeModel.isFastScrolling, ::updateFab)
@@ -762,13 +763,12 @@ class MainFragment :
     private class DetailBackPressedCallback(private val detailModel: DetailViewModel) :
         OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            if (detailModel.dropPlaylistEdit()) {
-                L.d("Dropped playlist edits")
-            }
+            // No edit mode: back is never enabled by playlist edits.
         }
 
-        fun invalidateEnabled(playlistEdit: List<Song>?) {
-            isEnabled = playlistEdit != null
+        fun invalidateEnabled(playlistEdit: List<WorkingPlaylistSection>?) {
+            // No edit mode: back never starts/stops one.
+            isEnabled = false
         }
     }
 

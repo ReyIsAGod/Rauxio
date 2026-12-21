@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <View
+        android:id="@+id/header_background"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="?attr/colorError"
+        android:visibility="invisible" />
+
+    <ImageView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end|center_vertical"
+        android:layout_marginEnd="@dimen/spacing_small"
+        android:contentDescription="@string/desc_remove_section"
+        android:padding="@dimen/spacing_medium"
+        android:src="@drawable/ic_delete_24"
+        app:tint="?attr/colorOnError" />
+
+    <LinearLayout
+        android:id="@+id/header_body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/colorSurface"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/header_title"
+            style="@style/Widget.Auxio.TextView.Header"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="@dimen/spacing_mid_medium"
+            android:layout_weight="1"
+            tools:text="Section 1 • Regular" />
+
+        <org.oxycblt.auxio.ui.RippleFixMaterialButton
+            android:id="@+id/header_drag"
+            style="@style/Widget.Auxio.Button.Icon.Small"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="@dimen/spacing_mid_medium"
+            android:contentDescription="@string/lbl_move_section"
+            app:icon="@drawable/ic_handle_24" />
+
+        <org.oxycblt.auxio.ui.RippleFixMaterialButton
+            android:id="@+id/header_shuffle"
+            style="@style/Widget.Auxio.Button.Icon.Small"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/lbl_section_shuffle"
+            app:icon="@drawable/ic_shuffle_off_24" />
+
+    </LinearLayout>
+
+</FrameLayout>

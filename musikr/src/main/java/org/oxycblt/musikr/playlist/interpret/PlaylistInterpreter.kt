@@ -21,6 +21,7 @@ package org.oxycblt.musikr.playlist.interpret
 import org.oxycblt.musikr.Interpretation
 import org.oxycblt.musikr.playlist.PlaylistFile
 import org.oxycblt.musikr.playlist.PlaylistHandle
+import org.oxycblt.musikr.playlist.normalizedSectionFiles
 import org.oxycblt.musikr.tag.interpret.Naming
 
 internal interface PlaylistInterpreter {
@@ -40,7 +41,14 @@ private class PlaylistInterpreterImpl(private val naming: Naming) : PlaylistInte
             name = naming.name(file.name, null),
             rawName = file.name,
             handle = file.handle,
-            songPointers = file.songPointers,
+            sections =
+                file.sections.normalizedSectionFiles().map { section ->
+                    PreSection(
+                        mode = section.mode,
+                        isDefault = section.isDefault,
+                        songPointers = section.songPointers,
+                    )
+                },
         )
 
     override fun interpret(name: String, handle: PlaylistHandle): PostPlaylist =

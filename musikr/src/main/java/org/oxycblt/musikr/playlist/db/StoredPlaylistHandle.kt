@@ -15,10 +15,10 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
- 
+
 package org.oxycblt.musikr.playlist.db
 
-import org.oxycblt.musikr.Song
+import org.oxycblt.musikr.PlaylistSectionInput
 import org.oxycblt.musikr.playlist.PlaylistHandle
 
 internal class StoredPlaylistHandle(
@@ -31,12 +31,17 @@ internal class StoredPlaylistHandle(
         playlistDao.replacePlaylistInfo(playlistInfo.copy(name = name))
     }
 
-    override suspend fun rewrite(songs: List<Song>) {
-        playlistDao.replacePlaylistSongs(uid, songs.map { PlaylistSong(it.uid) })
-    }
-
-    override suspend fun add(songs: List<Song>) {
-        playlistDao.insertPlaylistSongs(uid, songs.map { PlaylistSong(it.uid) })
+    override suspend fun rewriteSections(sections: List<PlaylistSectionInput>) {
+        playlistDao.replacePlaylistSections(
+            uid,
+            sections.map { section ->
+                SectionWithSongs(
+                    mode = section.mode.name,
+                    isDefault = section.isDefault,
+                    songs = section.songs.map { PlaylistSong(it.uid) },
+                )
+            },
+        )
     }
 
     override suspend fun delete() {

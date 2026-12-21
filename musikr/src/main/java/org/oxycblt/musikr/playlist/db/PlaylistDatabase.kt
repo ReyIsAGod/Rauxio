@@ -42,8 +42,14 @@ import org.oxycblt.musikr.Music
  * @author Alexander Capehart (OxygenCobalt)
  */
 @Database(
-    entities = [PlaylistInfo::class, PlaylistSong::class, PlaylistSongCrossRef::class],
-    version = 75,
+    entities =
+        [
+            PlaylistInfo::class,
+            PlaylistSectionInfo::class,
+            PlaylistSong::class,
+            PlaylistSongCrossRef::class,
+        ],
+    version = 76,
     exportSchema = false,
 )
 @TypeConverters(Music.UID.TypeConverters::class)
@@ -118,6 +124,47 @@ internal abstract class PlaylistDatabase : RoomDatabase() {
                             washUids(db, "PlaylistSongCrossRef", "playlistUid")
                         }
                     },
+                    object : Migration(75, 76) {
+                        override fun migrate(db: SupportSQLiteDatabase) {
+                            // Create the playlist sections table.
+                            db.execSQL(
+                                "CREATE TABLE IF NOT EXISTS `PlaylistSectionInfo` " +
+                                    "(`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                                    "`playlistUid` TEXT NOT NULL, " +
+                                    "`position` INTEGER NOT NULL, " +
+                                    "`mode` TEXT NOT NULL, " +
+                                    "`isDefault` INTEGER NOT NULL)",
+                            )
+                            db.execSQL(
+                                "CREATE INDEX IF NOT EXISTS " +
+                                    "`index_PlaylistSectionInfo_playlistUid` " +
+                                    "ON `PlaylistSectionInfo` (`playlistUid`)",
+                            )
+                            // Link each playlist-song reference to a section.
+                            db.execSQL(
+                                "ALTER TABLE `PlaylistSongCrossRef` " +
+                                    "ADD COLUMN `sectionId` INTEGER NOT NULL DEFAULT 0",
+                            )
+                            db.execSQL(
+                                "CREATE INDEX IF NOT EXISTS " +
+                                    "`index_PlaylistSongCrossRef_sectionId` " +
+                                    "ON `PlaylistSongCrossRef` (`sectionId`)",
+                            )
+                            // Every existing playlist gets a single default REGULAR section
+                            // containing all of its current songs, in their current order.
+                            db.execSQL(
+                                "INSERT INTO `PlaylistSectionInfo` " +
+                                    "(`playlistUid`, `position`, `mode`, `isDefault`) " +
+                                    "SELECT `playlistUid`, 0, 'REGULAR', 1 FROM `PlaylistInfo`",
+                            )
+                            db.execSQL(
+                                "UPDATE `PlaylistSongCrossRef` SET `sectionId` = " +
+                                    "(SELECT `id` FROM `PlaylistSectionInfo` " +
+                                    "WHERE `PlaylistSectionInfo`.`playlistUid` = " +
+                                    "`PlaylistSongCrossRef`.`playlistUid` LIMIT 1)",
+                            )
+                        }
+                    },
                 )
                 .fallbackToDestructiveMigration(true)
                 .build()
@@ -151,12 +198,13 @@ internal abstract class PlaylistDao {
     @Transaction
     open suspend fun insertPlaylist(rawPlaylist: RawPlaylist) {
         insertInfo(rawPlaylist.playlistInfo)
-        insertSongs(rawPlaylist.songs)
-        insertRefs(
-            rawPlaylist.songs.map {
-                PlaylistSongCrossRef(
-                    playlistUid = rawPlaylist.playlistInfo.playlistUid,
-                    songUid = it.songUid,
+        insertSectionsWithSongs(
+            rawPlaylist.playlistInfo.playlistUid,
+            rawPlaylist.sections.map { section ->
+                SectionWithSongs(
+                    mode = section.sectionInfo.mode,
+                    isDefault = section.sectionInfo.isDefault,
+                    songs = section.songs,
                 )
             },
         )
@@ -182,35 +230,59 @@ internal abstract class PlaylistDao {
     open suspend fun deletePlaylist(playlistUid: Music.UID) {
         deleteInfo(playlistUid)
         deleteRefs(playlistUid)
+        deleteSections(playlistUid)
     }
 
     /**
-     * Insert new song entries into a playlist.
-     *
-     * @param playlistUid The [Music.UID] of the playlist to insert into.
-     * @param songs The [PlaylistSong] representing each song to put into the playlist.
-     */
-    @Transaction
-    open suspend fun insertPlaylistSongs(playlistUid: Music.UID, songs: List<PlaylistSong>) {
-        insertSongs(songs)
-        insertRefs(
-            songs.map { PlaylistSongCrossRef(playlistUid = playlistUid, songUid = it.songUid) },
-        )
-    }
-
-    /**
-     * Replace the currently stored songs of the given playlist entry.
+     * Replace the currently stored sections (and the songs in them) of the given playlist entry.
+     * The sections are stored in the order given.
      *
      * @param playlistUid The [Music.UID] of the playlist to update.
-     * @param songs The [PlaylistSong] representing the new list of songs to be placed in the
-     *   playlist.
+     * @param sections The new sections to be placed in the playlist, in order.
      */
     @Transaction
-    open suspend fun replacePlaylistSongs(playlistUid: Music.UID, songs: List<PlaylistSong>) {
+    open suspend fun replacePlaylistSections(
+        playlistUid: Music.UID,
+        sections: List<SectionWithSongs>,
+    ) {
         deleteRefs(playlistUid)
-        insertSongs(songs)
+        deleteSections(playlistUid)
+        insertSectionsWithSongs(playlistUid, sections)
+    }
+
+    /**
+     * Insert sections (and their songs) into a playlist, in the order given.
+     *
+     * @param playlistUid The [Music.UID] of the playlist to insert into.
+     * @param sections The sections to insert, in order.
+     */
+    @Transaction
+    open suspend fun insertSectionsWithSongs(
+        playlistUid: Music.UID,
+        sections: List<SectionWithSongs>,
+    ) {
+        val sectionIds =
+            insertSections(
+                sections.mapIndexed { index, section ->
+                    PlaylistSectionInfo(
+                        playlistUid = playlistUid,
+                        position = index,
+                        mode = section.mode,
+                        isDefault = section.isDefault,
+                    )
+                },
+            )
+        insertSongs(sections.flatMap { it.songs })
         insertRefs(
-            songs.map { PlaylistSongCrossRef(playlistUid = playlistUid, songUid = it.songUid) },
+            sections.flatMapIndexed { index, section ->
+                section.songs.map { song ->
+                    PlaylistSongCrossRef(
+                        playlistUid = playlistUid,
+                        songUid = song.songUid,
+                        sectionId = sectionIds[index],
+                    )
+                }
+            },
         )
     }
 
@@ -233,4 +305,16 @@ internal abstract class PlaylistDao {
     /** Internal, do not use. */
     @Query("DELETE FROM PlaylistSongCrossRef where playlistUid = :playlistUid")
     abstract suspend fun deleteRefs(playlistUid: Music.UID)
+
+    /**
+     * Internal, do not use.
+     *
+     * @return The generated IDs of the inserted sections, in insertion order.
+     */
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertSections(sections: List<PlaylistSectionInfo>): List<Long>
+
+    /** Internal, do not use. */
+    @Query("DELETE FROM PlaylistSectionInfo where playlistUid = :playlistUid")
+    abstract suspend fun deleteSections(playlistUid: Music.UID)
 }

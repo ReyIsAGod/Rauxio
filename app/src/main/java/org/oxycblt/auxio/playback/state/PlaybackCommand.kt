@@ -47,6 +47,13 @@ interface PlaybackCommand {
     val queue: List<Song>
     /** Whether to shuffle or not. * */
     val shuffled: Boolean
+    /**
+     * The index in [queue] to start playback at, or null to start at [song]'s first occurrence
+     * (or the queue's first song). Used to start at the exact occurrence of a song that
+     * appears multiple times in a playlist.
+     */
+    val startIndex: Int?
+        get() = null
 
     interface Factory {
         fun song(song: Song, shuffle: ShuffleMode): PlaybackCommand?
@@ -59,7 +66,12 @@ interface PlaybackCommand {
 
         fun songFromGenre(song: Song, genre: Genre?, shuffle: ShuffleMode): PlaybackCommand?
 
-        fun songFromPlaylist(song: Song, playlist: Playlist, shuffle: ShuffleMode): PlaybackCommand?
+        fun songFromPlaylist(
+            song: Song,
+            playlist: Playlist,
+            shuffle: ShuffleMode,
+            sectionIndex: Int? = null,
+        ): PlaybackCommand?
 
         fun all(shuffle: ShuffleMode): PlaybackCommand?
 
@@ -94,6 +106,7 @@ constructor(
         override val parent: MusicParent?,
         override val queue: List<Song>,
         override val shuffled: Boolean,
+        override val startIndex: Int? = null,
     ) : PlaybackCommand {
         // Only show queue count to reduce memory use
         override fun toString() =
@@ -114,8 +127,12 @@ constructor(
     override fun songFromGenre(song: Song, genre: Genre?, shuffle: ShuffleMode) =
         newCommand(song, genre, song.genres, listSettings.genreSongSort, shuffle)
 
-    override fun songFromPlaylist(song: Song, playlist: Playlist, shuffle: ShuffleMode) =
-        newCommand(song, playlist, playlist.songs, shuffle)
+    override fun songFromPlaylist(
+        song: Song,
+        playlist: Playlist,
+        shuffle: ShuffleMode,
+        sectionIndex: Int?,
+    ) = newSectionalCommand(song, playlist, shuffle, sectionIndex)
 
     override fun all(shuffle: ShuffleMode) = newCommand(null, shuffle)
 
@@ -132,7 +149,49 @@ constructor(
         newCommand(null, genre, listSettings.genreSongSort, shuffle)
 
     override fun playlist(playlist: Playlist, shuffle: ShuffleMode) =
-        newCommand(null, playlist, playlist.songs, shuffle)
+        newSectionalCommand(null, playlist, shuffle)
+
+    /**
+     * Create a command for playing a sectional [Playlist]. The queue encodes each section's
+     * playback mode (sections play top to bottom, REGULAR sections in order and SHUFFLE sections
+     * shuffled), so global shuffle stays off and the player follows the queue order exactly. An
+     * explicit shuffle request shuffles every section internally while still respecting section
+     * boundaries. IMPLICIT requests defer to the section modes.
+     */
+    private fun newSectionalCommand(
+        song: Song?,
+        playlist: Playlist,
+        shuffle: ShuffleMode,
+        sectionIndex: Int? = null,
+    ): PlaybackCommand? {
+        // Resolve the playlist fresh from the library: callers may hold a stale Playlist
+        // object whose sections (modes/order) no longer match the persisted ones, which
+        // would make section changes appear to have no effect on playback.
+        val freshPlaylist = musicRepository.library?.findPlaylist(playlist.uid) ?: playlist
+        val queue = freshPlaylist.playbackQueue(shuffleAll = shuffle == ShuffleMode.ON)
+        if (queue.isEmpty() || (song != null && song !in queue)) {
+            return null
+        }
+        // When the same song appears in multiple sections, start at its occurrence in the
+        // section that was tapped instead of its first queue occurrence (which may be in an
+        // earlier section, making the tapped section appear ignored).
+        val startIndex =
+            if (song != null && sectionIndex != null && sectionIndex in freshPlaylist.sections.indices) {
+                val segmentStart = freshPlaylist.sections.take(sectionIndex).sumOf { it.songs.size }
+                val segmentEnd = segmentStart + freshPlaylist.sections[sectionIndex].songs.size
+                val inSegment =
+                    queue
+                        .subList(
+                            segmentStart.coerceIn(0, queue.size),
+                            segmentEnd.coerceIn(0, queue.size),
+                        )
+                        .indexOf(song)
+                (segmentStart + inSegment).takeIf { inSegment >= 0 }
+            } else {
+                null
+            }
+        return PlaybackCommandImpl(song, freshPlaylist, queue, false, startIndex)
+    }
 
     private fun <T : MusicParent> newCommand(
         song: Song,

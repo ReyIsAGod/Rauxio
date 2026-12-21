@@ -18,6 +18,7 @@
  
 package org.oxycblt.musikr.playlist.interpret
 
+import org.oxycblt.musikr.SectionPlaybackMode
 import org.oxycblt.musikr.playlist.PlaylistHandle
 import org.oxycblt.musikr.playlist.SongPointer
 import org.oxycblt.musikr.tag.Name
@@ -32,8 +33,25 @@ internal data class PrePlaylist(
     override val name: Name.Known,
     override val rawName: String?,
     override val handle: PlaylistHandle,
+    val sections: List<PreSection>,
+) : PrePlaylistInfo {
+    /** All of this playlist's song pointers, flattened in section order. */
+    val songPointers: List<SongPointer>
+        get() = sections.flatMap { it.songPointers }
+}
+
+/**
+ * A playlist section as interpreted from a playlist source, before its songs are resolved.
+ *
+ * @param mode How the section's songs should be ordered during playback.
+ * @param isDefault Whether this is the playlist's default section.
+ * @param songPointers The section's song pointers, in order.
+ */
+internal data class PreSection(
+    val mode: SectionPlaybackMode,
+    val isDefault: Boolean,
     val songPointers: List<SongPointer>,
-) : PrePlaylistInfo
+)
 
 internal data class PostPlaylist(
     override val name: Name.Known,

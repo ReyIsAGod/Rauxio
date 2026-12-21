@@ -73,7 +73,7 @@ class MenuViewModel @Inject constructor(private val musicRepository: MusicReposi
         val song = musicRepository.library?.findSong(parcel.songUid) ?: return null
         val parent = parcel.playWithUid?.let(musicRepository::find) as MusicParent?
         val playWith = PlaySong.fromIntCode(parcel.playWithCode, parent) ?: return null
-        return Menu.ForSong(parcel.res, song, playWith)
+        return Menu.ForSong(parcel.res, song, playWith, parcel.sectionIndex, parcel.songIndex)
     }
 
     private fun unpackAlbumParcel(parcel: Menu.ForAlbum.Parcel): Menu.ForAlbum? {

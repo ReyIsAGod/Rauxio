@@ -19,13 +19,52 @@
 package org.oxycblt.musikr.playlist
 
 import org.oxycblt.musikr.Music
-import org.oxycblt.musikr.Song
+import org.oxycblt.musikr.PlaylistSectionInput
+import org.oxycblt.musikr.SectionPlaybackMode
 
 internal data class PlaylistFile(
     val name: String,
-    val songPointers: List<SongPointer>,
+    val sections: List<SectionFile>,
     val handle: PlaylistHandle,
+) {
+    /** All of this playlist's song pointers, flattened in section order. */
+    val songPointers: List<SongPointer>
+        get() = sections.flatMap { it.songPointers }
+}
+
+/**
+ * A playlist section as read from a playlist source, before its songs are resolved.
+ *
+ * @param mode How the section's songs should be ordered during playback.
+ * @param isDefault Whether this is the playlist's default section.
+ * @param songPointers The section's song pointers, in order.
+ */
+internal data class SectionFile(
+    val mode: SectionPlaybackMode,
+    val isDefault: Boolean,
+    val songPointers: List<SongPointer>,
 )
+
+/**
+ * Normalize a list of section files so that it satisfies the playlist invariants: there is
+ * always at least one section, and exactly one section is marked as the default (the first
+ * marked section, or the first section if none is marked).
+ */
+internal fun List<SectionFile>.normalizedSectionFiles(): List<SectionFile> {
+    if (isEmpty()) {
+        return listOf(
+            SectionFile(SectionPlaybackMode.REGULAR, isDefault = true, songPointers = emptyList()),
+        )
+    }
+    val defaultIndex = indexOfFirst { it.isDefault }.let { if (it == -1) 0 else it }
+    return mapIndexed { index, section ->
+        if (section.isDefault == (index == defaultIndex)) {
+            section
+        } else {
+            section.copy(isDefault = index == defaultIndex)
+        }
+    }
+}
 
 internal sealed interface SongPointer {
     data class UID(val uid: Music.UID) : SongPointer
@@ -37,9 +76,8 @@ internal interface PlaylistHandle {
 
     suspend fun rename(name: String)
 
-    suspend fun add(songs: List<Song>)
-
-    suspend fun rewrite(songs: List<Song>)
+    /** Replace the playlist's sections (and the songs in them) with [sections]. */
+    suspend fun rewriteSections(sections: List<PlaylistSectionInput>)
 
     suspend fun delete()
 }

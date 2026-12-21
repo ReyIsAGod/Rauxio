@@ -221,6 +221,10 @@ private constructor(
                     section.items.map {
                         it.toMediaItem(context, header(section.stringRes), child(detail.parent))
                     }
+                is DetailSection.PlaylistSongs ->
+                    section.items.map {
+                        it.toMediaItem(context, header(section.stringRes), child(detail.parent))
+                    }
                 is DetailSection.Albums ->
                     section.items.map { it.toMediaItem(context, header(section.stringRes)) }
                 is DetailSection.Artists ->

@@ -28,5 +28,8 @@ import org.oxycblt.auxio.list.Item
  * @author Alexander Capehart (OxygenCobalt)
  */
 abstract class SimpleDiffCallback<T : Item> : DiffUtil.ItemCallback<T>() {
-    final override fun areItemsTheSame(oldItem: T, newItem: T) = oldItem == newItem
+    // Open so specific adapters can give items a stable diff identity that differs from
+    // content equality (which StateFlow conflation relies on), e.g. section headers whose
+    // positional index changes on reorder but whose identity does not.
+    open override fun areItemsTheSame(oldItem: T, newItem: T): Boolean = oldItem == newItem
 }

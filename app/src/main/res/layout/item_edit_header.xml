@@ -19,13 +19,13 @@
         tools:text="Songs" />
 
     <org.oxycblt.auxio.ui.RippleFixMaterialButton
-        android:id="@+id/header_edit"
+        android:id="@+id/header_add"
         style="@style/Widget.Auxio.Button.Icon.Small"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginEnd="@dimen/spacing_mid_medium"
-        android:contentDescription="@string/lbl_edit"
-        app:icon="@drawable/ic_edit_24"
+        android:contentDescription="@string/lbl_add"
+        app:icon="@drawable/ic_add_24"
         app:layout_constraintEnd_toEndOf="parent" />
 
     <org.oxycblt.auxio.ui.RippleFixMaterialButton

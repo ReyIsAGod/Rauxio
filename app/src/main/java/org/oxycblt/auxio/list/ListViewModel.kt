@@ -150,9 +150,15 @@ constructor(private val listSettings: ListSettings, private val musicRepository:
      * @param playWith A [PlaySong] command to give context to what "Play" and "Shuffle" actions
      *   should do.
      */
-    fun openMenu(@MenuRes menuRes: Int, song: Song, playWith: PlaySong) {
+    fun openMenu(
+        @MenuRes menuRes: Int,
+        song: Song,
+        playWith: PlaySong,
+        sectionIndex: Int = -1,
+        songIndex: Int = -1,
+    ) {
         L.d("Opening menu for $song")
-        openImpl(Menu.ForSong(menuRes, song, playWith))
+        openImpl(Menu.ForSong(menuRes, song, playWith, sectionIndex, songIndex))
     }
 
     /**

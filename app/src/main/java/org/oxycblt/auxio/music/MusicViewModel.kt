@@ -37,6 +37,7 @@ import org.oxycblt.musikr.Album
 import org.oxycblt.musikr.Artist
 import org.oxycblt.musikr.Genre
 import org.oxycblt.musikr.Playlist
+import org.oxycblt.musikr.SectionPlaybackMode
 import org.oxycblt.musikr.Song
 import org.oxycblt.musikr.playlist.ExportConfig
 import org.oxycblt.musikr.playlist.ExternalPlaylistManager
@@ -348,6 +349,50 @@ constructor(
         } else {
             L.d("Launching addition dialog for songs=${songs.size}")
             playlistDecision.put(PlaylistDecision.Add(songs))
+        }
+    }
+
+    /** Append a new empty section to a [Playlist]. */
+    fun addSection(playlist: Playlist) {
+        L.d("Adding a section to $playlist")
+        viewModelScope.launch(Dispatchers.IO) { musicRepository.addPlaylistSection(playlist) }
+    }
+
+    /** Change the playback mode of a section of a [Playlist]. */
+    fun setSectionMode(playlist: Playlist, sectionIndex: Int, mode: SectionPlaybackMode) {
+        L.d("Setting section $sectionIndex of $playlist to $mode")
+        viewModelScope.launch(Dispatchers.IO) {
+            musicRepository.setPlaylistSectionMode(playlist, sectionIndex, mode)
+        }
+    }
+
+    /** Move a song from one section of a [Playlist] to another (or within the same section). */
+    fun moveSongToSection(
+        playlist: Playlist,
+        fromSection: Int,
+        fromIndex: Int,
+        toSection: Int,
+    ) {
+        L.d("Moving song in $playlist from section $fromSection to section $toSection")
+        viewModelScope.launch(Dispatchers.IO) {
+            // Append the song to the end of the target section. The insertion index is
+            // interpreted after removal, so adjust when moving within the same section.
+            val targetSize = playlist.sections.getOrNull(toSection)?.songs?.size ?: return@launch
+            val toIndex = if (toSection == fromSection) targetSize - 1 else targetSize
+            musicRepository.movePlaylistSong(playlist, fromSection, fromIndex, toSection, toIndex)
+        }
+    }
+
+    /** Duplicate a song from one section of a [Playlist] into another, leaving the original. */
+    fun duplicateSongToSection(
+        playlist: Playlist,
+        fromSection: Int,
+        fromIndex: Int,
+        toSection: Int,
+    ) {
+        L.d("Duplicating song in $playlist into section $toSection")
+        viewModelScope.launch(Dispatchers.IO) {
+            musicRepository.duplicatePlaylistSong(playlist, fromSection, fromIndex, toSection)
         }
     }
 

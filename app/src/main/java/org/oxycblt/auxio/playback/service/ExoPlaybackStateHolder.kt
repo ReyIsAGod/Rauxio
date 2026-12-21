@@ -252,9 +252,13 @@ class ExoPlaybackStateHolder(
         player.shuffleModeEnabled = command.shuffled
         player.setMediaItems(command.queue.map { it.buildMediaItem(command.parent) })
         val startIndex =
-            command.song
-                ?.let { command.queue.indexOf(it) }
-                .also { check(it != -1) { "Start song not in queue" } }
+            command.startIndex
+                ?: command.song
+                    ?.let { command.queue.indexOf(it) }
+                    .also { check(it == null || it != -1) { "Start song not in queue" } }
+        check(startIndex == null || startIndex in command.queue.indices) {
+            "Start index out of queue bounds"
+        }
         if (command.shuffled) {
             player.setShuffleOrder(BetterShuffleOrder(command.queue.size, startIndex ?: -1))
         }

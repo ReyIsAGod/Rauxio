@@ -95,6 +95,21 @@
     <string name="lbl_delete">Delete</string>
     <string name="lbl_confirm_delete_playlist">Delete playlist?</string>
     <string name="lbl_edit">Edit</string>
+    <string name="lbl_add">Add</string>
+    <string name="lbl_add_songs">Add songs</string>
+    <string name="lbl_add_section">Add section</string>
+    <string name="lbl_section_regular">Regular</string>
+    <string name="lbl_section_shuffle">Shuffle</string>
+    <string name="lbl_default_section">Default section</string>
+    <string name="lbl_regular_section">Regular section</string>
+    <string name="lbl_shuffled_section">Shuffled section</string>
+    <string name="lbl_default_regular_section">Default regular section</string>
+    <string name="lbl_default_shuffled_section">Default shuffled section</string>
+    <string name="lbl_move_section_up">Move section up</string>
+    <string name="lbl_move_section">Reorder section</string>
+    <string name="lbl_move_section_down">Move section down</string>
+    <string name="lbl_move_to_section">Move to section</string>
+    <string name="lbl_duplicate_to_section">Duplicate to section</string>
 
     <!-- Search for music -->
     <string name="lbl_search">Search</string>
@@ -366,6 +381,7 @@
     <string name="desc_exit">Stop playback</string>
 
     <string name="desc_remove_song">Remove this song</string>
+    <string name="desc_remove_section">Remove this section</string>
     <string name="desc_song_handle">Move this song</string>
     <string name="desc_queue_bar">Open the queue</string>
     <string name="desc_tab_handle">Move this tab</string>
@@ -457,6 +473,7 @@
     <!-- As in "Disc 1", "Disc 2", etc. in a set -->
     <string name="fmt_disc_no">Disc %d</string>
     <string name="fmt_disc_no_subtitle">Disc %1$d – %2$s</string>
+    <string name="fmt_section">Section %1$d</string>
     <!-- As in "Playlist 1", "Playlist 2", etc. -->
     <string name="fmt_def_playlist">Playlist %d</string>
 

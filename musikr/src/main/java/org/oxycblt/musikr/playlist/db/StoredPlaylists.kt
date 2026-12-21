@@ -15,15 +15,18 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
- 
+
 package org.oxycblt.musikr.playlist.db
 
 import android.content.Context
 import org.oxycblt.musikr.Music
+import org.oxycblt.musikr.SectionPlaybackMode
 import org.oxycblt.musikr.Song
 import org.oxycblt.musikr.playlist.PlaylistFile
 import org.oxycblt.musikr.playlist.PlaylistHandle
+import org.oxycblt.musikr.playlist.SectionFile
 import org.oxycblt.musikr.playlist.SongPointer
+import org.oxycblt.musikr.playlist.normalizedSectionFiles
 
 abstract class StoredPlaylists {
     internal abstract suspend fun new(name: String, songs: List<Song>): PlaylistHandle
@@ -39,16 +42,43 @@ abstract class StoredPlaylists {
 private class StoredPlaylistsImpl(private val playlistDao: PlaylistDao) : StoredPlaylists() {
     override suspend fun new(name: String, songs: List<Song>): PlaylistHandle {
         val info = PlaylistInfo(Music.UID.auxio(Music.UID.Item.PLAYLIST), name)
-        playlistDao.insertPlaylist(RawPlaylist(info, songs.map { PlaylistSong(it.uid) }))
+        // New playlists start with a single empty-of-structure default REGULAR section
+        // containing their songs.
+        val section =
+            RawSection(
+                sectionInfo =
+                    PlaylistSectionInfo(
+                        playlistUid = info.playlistUid,
+                        position = 0,
+                        mode = SectionPlaybackMode.REGULAR.name,
+                        isDefault = true,
+                    ),
+                songs = songs.map { PlaylistSong(it.uid) },
+            )
+        playlistDao.insertPlaylist(RawPlaylist(info, listOf(section)))
         return StoredPlaylistHandle(info, playlistDao)
     }
 
     override suspend fun read() =
-        playlistDao.readRawPlaylists().map {
+        playlistDao.readRawPlaylists().map { raw ->
             PlaylistFile(
-                it.playlistInfo.name,
-                it.songs.map { song -> SongPointer.UID(song.songUid) },
-                StoredPlaylistHandle(it.playlistInfo, playlistDao),
+                raw.playlistInfo.name,
+                raw.sections
+                    .sortedBy { it.sectionInfo.position }
+                    .map { section ->
+                        SectionFile(
+                            mode =
+                                runCatching {
+                                        SectionPlaybackMode.valueOf(section.sectionInfo.mode)
+                                    }
+                                    .getOrDefault(SectionPlaybackMode.REGULAR),
+                            isDefault = section.sectionInfo.isDefault,
+                            songPointers =
+                                section.songs.map { song -> SongPointer.UID(song.songUid) },
+                        )
+                    }
+                    .normalizedSectionFiles(),
+                StoredPlaylistHandle(raw.playlistInfo, playlistDao),
             )
         }
 }

@@ -31,6 +31,7 @@ import org.oxycblt.musikr.Genre
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.MusicParent
 import org.oxycblt.musikr.Playlist
+import org.oxycblt.musikr.PlaylistSection as MusikrPlaylistSection
 import org.oxycblt.musikr.Song
 import org.oxycblt.musikr.tag.Disc
 import org.oxycblt.musikr.tag.ReleaseType
@@ -181,11 +182,10 @@ private class DetailGeneratorImpl(
 
     override fun playlist(uid: Music.UID): Detail<Playlist>? {
         val playlist = musicRepository.library?.findPlaylist(uid) ?: return null
-        if (playlist.songs.isNotEmpty()) {
-            val songs = DetailSection.Songs(playlist.songs)
-            return Detail(playlist, listOf(songs))
-        }
-        return Detail(playlist, listOf())
+        // Each playlist section becomes a detail section, preserving section order and modes.
+        // Empty sections are kept (they are skipped during playback).
+        val sections = playlist.sections.map { DetailSection.PlaylistSongs(it) }
+        return Detail(playlist, sections)
     }
 
     private companion object {
@@ -232,6 +232,14 @@ sealed interface DetailSection {
     data class Songs(override val items: List<Song>) : PlainSection<Song>() {
         override val order = 12
         override val stringRes = R.string.lbl_songs
+    }
+
+    /** A single section of a [Playlist], with its own playback mode. */
+    data class PlaylistSongs(val playlistSection: MusikrPlaylistSection) : DetailSection {
+        override val order = 12
+        override val stringRes = R.string.lbl_songs
+        val items: List<Song>
+            get() = playlistSection.songs
     }
 
     data class Discs(val discs: Map<Disc?, List<Song>>) : DetailSection {

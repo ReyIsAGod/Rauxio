@@ -37,13 +37,26 @@ abstract class ListFragment<in T : Music, VB : ViewBinding> :
      */
     abstract fun onRealClick(item: T)
 
+    /**
+     * Called when [onClick] is called with its [viewHolder], but does not result in the item
+     * being selected. The default implementation delegates to [onRealClick]. Views that need
+     * the clicked item's adapter position (e.g. to identify the exact occurrence of a
+     * duplicated item) should override this instead.
+     *
+     * @param item The [T] data of the item that was clicked.
+     * @param viewHolder The [RecyclerView.ViewHolder] of the item that was clicked.
+     */
+    open fun onRealClick(item: T, viewHolder: RecyclerView.ViewHolder) {
+        onRealClick(item)
+    }
+
     final override fun onClick(item: T, viewHolder: RecyclerView.ViewHolder) {
         if (listModel.selected.value.isNotEmpty()) {
             // Map clicking an item to selecting an item when items are already selected.
             listModel.select(item)
         } else {
             // Delegate to the concrete implementation when we don't select the item.
-            onRealClick(item)
+            onRealClick(item, viewHolder)
         }
     }
 

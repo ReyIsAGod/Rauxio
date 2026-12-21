@@ -395,12 +395,50 @@
             android:id="@+id/add_to_playlist"
             app:destination="@id/add_to_playlist_dialog" />
         <action
+            android:id="@+id/add_song_to_playlist"
+            app:destination="@id/add_song_to_playlist_dialog" />
+        <action
+            android:id="@+id/move_song_to_section"
+            app:destination="@id/playlist_section_picker_dialog" />
+        <action
             android:id="@+id/play_from_artist"
             app:destination="@id/play_from_artist_dialog" />
         <action
             android:id="@+id/play_from_genre"
             app:destination="@id/play_from_genre_dialog" />
     </fragment>
+
+    <dialog
+        android:id="@+id/add_song_to_playlist_dialog"
+        android:name="org.oxycblt.auxio.detail.decision.AddSongToPlaylistDialog"
+        android:label="add_song_to_playlist_dialog"
+        tools:layout="@layout/dialog_music_choices">
+        <argument
+            android:name="playlistUid"
+            app:argType="org.oxycblt.musikr.Music$UID" />
+    </dialog>
+
+    <dialog
+        android:id="@+id/playlist_section_picker_dialog"
+        android:name="org.oxycblt.auxio.detail.decision.PlaylistSectionPickerDialog"
+        android:label="playlist_section_picker_dialog"
+        tools:layout="@layout/dialog_music_choices">
+        <argument
+            android:name="playlistUid"
+            app:argType="org.oxycblt.musikr.Music$UID" />
+        <argument
+            android:name="songUid"
+            app:argType="org.oxycblt.musikr.Music$UID" />
+        <argument
+            android:name="fromSectionIndex"
+            app:argType="integer" />
+        <argument
+            android:name="fromSongIndex"
+            app:argType="integer" />
+        <argument
+            android:name="actionCode"
+            app:argType="integer" />
+    </dialog>
 
     <dialog
         android:id="@+id/playlist_song_sort_dialog"
