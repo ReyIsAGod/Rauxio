@@ -43,7 +43,21 @@ sealed interface Menu {
     sealed interface Parcel : Parcelable
 
     /** Navigate to a [Song] menu dialog. */
-    class ForSong(@MenuRes override val res: Int, val song: Song, val playWith: PlaySong) : Menu {
+    class ForSong(
+        @MenuRes override val res: Int,
+        val song: Song,
+        val playWith: PlaySong,
+        /**
+         * If this song occurrence is in a playlist section, the index of its section within the
+         * playlist (see [PlaySong.FromPlaylist]), or -1 otherwise.
+         */
+        val sectionIndex: Int = -1,
+        /**
+         * If this song occurrence is in a playlist section, the index of the song within that
+         * section, or -1 otherwise.
+         */
+        val songIndex: Int = -1,
+    ) : Menu {
         override val parcel: Parcel
             get() {
                 val playWithUid =
@@ -56,7 +70,7 @@ sealed interface Menu {
                         is PlaySong.ByItself -> null
                     }
 
-                return Parcel(res, song.uid, playWith.intCode, playWithUid)
+                return Parcel(res, song.uid, playWith.intCode, playWithUid, sectionIndex, songIndex)
             }
 
         @Parcelize
@@ -65,6 +79,8 @@ sealed interface Menu {
             val songUid: Music.UID,
             val playWithCode: Int,
             val playWithUid: Music.UID?,
+            val sectionIndex: Int = -1,
+            val songIndex: Int = -1,
         ) : Menu.Parcel
     }
 

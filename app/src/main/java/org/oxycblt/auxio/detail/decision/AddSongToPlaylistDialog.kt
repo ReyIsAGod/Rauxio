@@ -56,12 +56,13 @@ import org.oxycblt.musikr.Song
 import timber.log.Timber as L
 
 /**
- * A picker dialog that allows the user to pick a [Song] from the library to add to a particular
- * [Playlist].
+ * A picker dialog that allows the user to pick one or more [Song]s from the library to add to a
+ * particular [Playlist]. Tapping a song toggles its selection; the Add button adds every
+ * selected song at once. Songs already in the playlist are shown as added and cannot be picked.
  *
- * If a playlist editing session is in progress, the song is added to the pending edits and is
- * only persisted when the session is saved. Otherwise, the song is added to the playlist
- * immediately.
+ * The songs are added to the playlist's working sections and persisted immediately (there is
+ * no edit mode). If no playlist detail is open, they are added to the persisted playlist
+ * directly.
  */
 @AndroidEntryPoint
 class AddSongToPlaylistDialog :
@@ -75,8 +76,31 @@ class AddSongToPlaylistDialog :
     private val args: AddSongToPlaylistDialogArgs by navArgs()
     private val choiceAdapter = SongAddChoiceAdapter(this)
 
+    /** UIDs of the songs currently selected for adding. */
+    private val selectedSongUids = mutableSetOf<Music.UID>()
+
+    /** The most recent unmodified choices from the picker model, used to rebuild the list. */
+    private var rawChoices: List<SongChoice> = emptyList()
+
     override fun onConfigDialog(builder: AlertDialog.Builder) {
-        builder.setTitle(R.string.lbl_add_song).setNegativeButton(R.string.lbl_cancel, null)
+        builder
+            .setTitle(R.string.lbl_add_songs)
+            .setNegativeButton(R.string.lbl_cancel, null)
+            // Wired up in onStart: the button stays disabled until a song is selected, and
+            // stays open while selecting instead of dismissing on the first tap.
+            .setPositiveButton(R.string.lbl_add, null)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val dialog = requireDialog() as AlertDialog
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+            isEnabled = selectedSongUids.isNotEmpty()
+            setOnClickListener {
+                addSelectedSongs()
+                dialog.dismiss()
+            }
+        }
     }
 
     override fun onCreateBinding(inflater: LayoutInflater) =
@@ -100,31 +124,75 @@ class AddSongToPlaylistDialog :
     }
 
     override fun onClick(item: SongChoice, viewHolder: RecyclerView.ViewHolder) {
-        if (detailModel.editedPlaylist.value != null) {
-            L.d("Adding ${item.song} to playlist being edited")
-            detailModel.addSongToEditedPlaylist(item.song)
-        } else {
-            val playlist =
-                pickerModel.playlist.value ?: detailModel.currentPlaylist.value ?: return
-            L.d("Adding ${item.song} to $playlist")
-            musicModel.addToPlaylist(listOf(item.song), playlist)
+        if (item.alreadyAdded) {
+            L.d("${item.song} is already in the playlist, ignoring selection")
+            return
         }
-        findNavController().navigateUp()
+        val uid = item.song.uid
+        if (uid in selectedSongUids) {
+            selectedSongUids.remove(uid)
+        } else {
+            selectedSongUids.add(uid)
+        }
+        choiceAdapter.update(mapChoices(rawChoices), UpdateInstructions.Diff)
+        updateAddButtonState()
     }
 
     private fun updateChoices(choices: List<SongChoice>) {
-        // The picker only knows about the persisted playlist, so re-mark songs that are already
-        // in the pending edits (if any) as added.
+        rawChoices = choices
+        // Drop selections for songs that are no longer offered / already added.
+        val mapped = mapChoices(choices)
+        val selectableUids = mapped.filter { !it.alreadyAdded }.mapTo(mutableSetOf()) { it.song.uid }
+        selectedSongUids.retainAll(selectableUids)
+        choiceAdapter.update(
+            mapped.map { it.copy(selected = it.selected && it.song.uid in selectedSongUids) },
+            UpdateInstructions.Diff,
+        )
+        updateAddButtonState()
+    }
+
+    /**
+     * Re-mark [choices] against the current playlist contents: songs already in it are shown
+     * as added, and songs in [selectedSongUids] are shown as selected.
+     */
+    private fun mapChoices(choices: List<SongChoice>): List<SongChoice> {
+        // The picker only knows about the persisted playlist, so also consider the working
+        // sections (if any) when deciding what is already added.
         val existingUids =
-            (detailModel.editedPlaylist.value ?: detailModel.currentPlaylist.value?.songs)
+            (
+                    detailModel.playlistSections.value?.flatMap { it.songs }
+                        ?: detailModel.currentPlaylist.value?.songs
+                )
                 ?.mapTo(mutableSetOf()) { it.uid }
-        val updated =
-            if (existingUids == null) {
-                choices
-            } else {
-                choices.map { it.copy(alreadyAdded = it.song.uid in existingUids) }
-            }
-        choiceAdapter.update(updated, UpdateInstructions.Diff)
+        return choices.map { choice ->
+            val alreadyAdded =
+                choice.alreadyAdded || (existingUids != null && choice.song.uid in existingUids)
+            choice.copy(
+                alreadyAdded = alreadyAdded,
+                selected = !alreadyAdded && choice.song.uid in selectedSongUids,
+            )
+        }
+    }
+
+    private fun updateAddButtonState() {
+        (dialog as? AlertDialog)
+            ?.getButton(AlertDialog.BUTTON_POSITIVE)
+            ?.let { it.isEnabled = selectedSongUids.isNotEmpty() }
+    }
+
+    /** Add every selected song to the playlist, in the order they are shown in the picker. */
+    private fun addSelectedSongs() {
+        val songs = mapChoices(rawChoices).filter { it.selected }.map { it.song }
+        if (songs.isEmpty()) return
+        L.d("Adding ${songs.size} song(s) to playlist")
+        if (detailModel.playlistSections.value != null) {
+            detailModel.addSongsToPlaylist(songs)
+        } else {
+            val playlist =
+                pickerModel.playlist.value ?: detailModel.currentPlaylist.value ?: return
+            musicModel.addToPlaylist(songs, playlist)
+        }
+        selectedSongUids.clear()
     }
 }
 
@@ -190,7 +258,7 @@ constructor(
  * A [Song] that could be added to a playlist in [AddSongToPlaylistDialog], along with whether it
  * is already in that playlist.
  */
-data class SongChoice(val song: Song, val alreadyAdded: Boolean)
+data class SongChoice(val song: Song, val alreadyAdded: Boolean, val selected: Boolean = false)
 
 /**
  * A [FlexibleListAdapter] that displays [SongChoice] options to select from in
@@ -220,8 +288,10 @@ private class SongAddChoiceViewHolder private constructor(
         listener.bind(choice, this)
         binding.pickerImage.apply {
             bind(choice.song)
-            isActivated = choice.alreadyAdded
+            // Activated (checked) covers: already in the playlist, or selected to add.
+            isActivated = choice.alreadyAdded || choice.selected
         }
+        binding.root.isActivated = choice.selected
         val context = binding.context
         val songName = choice.song.name.resolve(context)
         binding.pickerName.text =
@@ -249,7 +319,8 @@ private class SongAddChoiceViewHolder private constructor(
             object : SimpleDiffCallback<SongChoice>() {
                 override fun areContentsTheSame(oldItem: SongChoice, newItem: SongChoice) =
                     oldItem.song.uid == newItem.song.uid &&
-                        oldItem.alreadyAdded == newItem.alreadyAdded
+                        oldItem.alreadyAdded == newItem.alreadyAdded &&
+                        oldItem.selected == newItem.selected
             }
     }
 }

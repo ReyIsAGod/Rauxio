@@ -77,8 +77,12 @@ sealed interface PlaySong {
      * Play a song from one of it's [Playlist]s.
      *
      * @param which The [Playlist] to specifically play from. This must be provided.
+     * @param sectionIndex The index of the section within [which] the song was tapped, used
+     *   to start playback at that occurrence when the same song appears in multiple sections.
+     *   Null when unknown (e.g. transferred through a menu), falling back to the first
+     *   occurrence in the queue.
      */
-    data class FromPlaylist(val which: Playlist) : PlaySong {
+    data class FromPlaylist(val which: Playlist, val sectionIndex: Int? = null) : PlaySong {
         override val intCode = IntegerTable.PLAY_SONG_FROM_PLAYLIST
     }
 

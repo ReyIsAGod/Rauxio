@@ -15,10 +15,12 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
- 
+
 package org.oxycblt.musikr.model
 
 import org.oxycblt.musikr.Playlist
+import org.oxycblt.musikr.PlaylistSection
+import org.oxycblt.musikr.SectionPlaybackMode
 import org.oxycblt.musikr.Song
 import org.oxycblt.musikr.covers.CoverCollection
 import org.oxycblt.musikr.playlist.interpret.PrePlaylistInfo
@@ -26,21 +28,59 @@ import org.oxycblt.musikr.tag.Name
 
 internal interface PlaylistCore {
     val prePlaylist: PrePlaylistInfo
-    val songs: List<Song>
+    val sections: List<PlaylistSection>
+}
+
+internal data class PlaylistSectionImpl(
+    override val mode: SectionPlaybackMode,
+    override val songs: List<Song>,
+    override val isDefault: Boolean,
+) : PlaylistSection
+
+/**
+ * Normalize a list of sections so that it satisfies the playlist invariants: there is always at
+ * least one section, and exactly one section is marked as the default (the first marked section,
+ * or the first section if none is marked).
+ */
+internal fun List<PlaylistSection>.normalizedPlaylistSections(): List<PlaylistSection> {
+    if (isEmpty()) {
+        return listOf(
+            PlaylistSectionImpl(
+                mode = SectionPlaybackMode.REGULAR,
+                songs = emptyList(),
+                isDefault = true,
+            ),
+        )
+    }
+    val defaultIndex = indexOfFirst { it.isDefault }.let { if (it == -1) 0 else it }
+    return mapIndexed { index, section ->
+        if (section.isDefault == (index == defaultIndex)) {
+            section
+        } else {
+            PlaylistSectionImpl(
+                mode = section.mode,
+                songs = section.songs,
+                isDefault = index == defaultIndex,
+            )
+        }
+    }
 }
 
 internal class PlaylistImpl(val core: PlaylistCore) : Playlist {
     override val uid = core.prePlaylist.handle.uid
     override val name: Name.Known = core.prePlaylist.name
-    override val durationMs = core.songs.sumOf { it.durationMs }
-    override val covers = CoverCollection.from(core.songs.mapNotNull { it.cover })
-    override val songs = core.songs
+    override val sections = core.sections.normalizedPlaylistSections()
+    override val songs = sections.flatMap { it.songs }
+    override val durationMs = songs.sumOf { it.durationMs }
+    override val covers = CoverCollection.from(songs.mapNotNull { it.cover })
 
     private var hashCode =
-        31 * (31 * uid.hashCode() + core.prePlaylist.hashCode()) + songs.hashCode()
+        31 * (31 * uid.hashCode() + core.prePlaylist.hashCode()) + sections.hashCode()
 
     override fun equals(other: Any?) =
-        other is PlaylistImpl && core.prePlaylist == other.core.prePlaylist && songs == other.songs
+        other is PlaylistImpl &&
+            core.prePlaylist == other.core.prePlaylist &&
+            sections == other.sections
 
     override fun hashCode() = hashCode
 

@@ -15,17 +15,28 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
- 
+
 package org.oxycblt.musikr.model
 
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.MutableLibrary
 import org.oxycblt.musikr.Playlist
+import org.oxycblt.musikr.PlaylistSection
+import org.oxycblt.musikr.PlaylistSectionInput
+import org.oxycblt.musikr.SectionPlaybackMode
 import org.oxycblt.musikr.Song
 import org.oxycblt.musikr.fs.Path
+import org.oxycblt.musikr.playlist.SectionData
 import org.oxycblt.musikr.playlist.db.StoredPlaylists
 import org.oxycblt.musikr.playlist.interpret.PlaylistInterpreter
 import org.oxycblt.musikr.playlist.interpret.PrePlaylistInfo
+import org.oxycblt.musikr.playlist.normalizedSections
+import org.oxycblt.musikr.playlist.withAddedSection
+import org.oxycblt.musikr.playlist.withAddedSong
+import org.oxycblt.musikr.playlist.withDuplicatedSong
+import org.oxycblt.musikr.playlist.withMovedSection
+import org.oxycblt.musikr.playlist.withMovedSong
+import org.oxycblt.musikr.playlist.withSectionMode
 
 internal data class LibraryImpl(
     override val songs: Set<SongImpl>,
@@ -65,7 +76,17 @@ internal data class LibraryImpl(
     override suspend fun createPlaylist(name: String, songs: List<Song>): MutableLibrary {
         val handle = storedPlaylists.new(name, songs)
         val postPlaylist = playlistInterpreter.interpret(name, handle)
-        val core = NewPlaylistCore(postPlaylist, songs)
+        val core =
+            NewPlaylistCore(
+                postPlaylist,
+                listOf(
+                    PlaylistSectionImpl(
+                        mode = SectionPlaybackMode.REGULAR,
+                        songs = songs,
+                        isDefault = true,
+                    ),
+                ),
+            )
         val playlist = PlaylistImpl(core)
         return copy(playlists = playlists + playlist)
     }
@@ -78,7 +99,7 @@ internal data class LibraryImpl(
         val prePlaylist = playlistImpl.core.prePlaylist
         prePlaylist.handle.rename(name)
         val postPlaylist = playlistInterpreter.interpret(name, prePlaylist.handle)
-        val core = NewPlaylistCore(postPlaylist, playlist.songs)
+        val core = NewPlaylistCore(postPlaylist, playlistImpl.sections)
         val newPlaylist = PlaylistImpl(core)
         return copy(playlists = playlists - playlistImpl + newPlaylist)
     }
@@ -88,10 +109,12 @@ internal data class LibraryImpl(
             requireNotNull(playlistUidMap[playlist.uid]) {
                 "Playlist to add to is not in this library"
             }
-        playlistImpl.core.prePlaylist.handle.add(songs)
-        val core = NewPlaylistCore(playlistImpl.core.prePlaylist, playlistImpl.songs + songs)
-        val newPlaylist = PlaylistImpl(core)
-        return copy(playlists = playlists - playlistImpl + newPlaylist)
+        // Newly added songs go into the default section.
+        var sections = playlistImpl.sections.toSectionData()
+        for (song in songs) {
+            sections = sections.withAddedSong(song)
+        }
+        return rewriteSections(playlistImpl, sections)
     }
 
     override suspend fun rewritePlaylist(playlist: Playlist, songs: List<Song>): MutableLibrary {
@@ -99,10 +122,111 @@ internal data class LibraryImpl(
             requireNotNull(playlistUidMap[playlist.uid]) {
                 "Playlist to rewrite is not in this library"
             }
-        playlistImpl.core.prePlaylist.handle.rewrite(songs)
-        val core = NewPlaylistCore(playlistImpl.core.prePlaylist, songs)
-        val newPlaylist = PlaylistImpl(core)
-        return copy(playlists = playlists - playlistImpl + newPlaylist)
+        // Rewriting with a flat song list replaces the playlist's contents with a single
+        // default REGULAR section.
+        return rewriteSections(
+            playlistImpl,
+            listOf(SectionData(SectionPlaybackMode.REGULAR, songs, isDefault = true)),
+        )
+    }
+
+    override suspend fun rewritePlaylistSections(
+        playlist: Playlist,
+        sections: List<PlaylistSectionInput>,
+    ): MutableLibrary {
+        val playlistImpl =
+            requireNotNull(playlistUidMap[playlist.uid]) {
+                "Playlist to rewrite is not in this library"
+            }
+        return rewriteSections(
+            playlistImpl,
+            sections.map { SectionData(it.mode, it.songs, it.isDefault) },
+        )
+    }
+
+    override suspend fun addSection(playlist: Playlist): MutableLibrary {
+        val playlistImpl =
+            requireNotNull(playlistUidMap[playlist.uid]) {
+                "Playlist to add a section to is not in this library"
+            }
+        return rewriteSections(
+            playlistImpl,
+            playlistImpl.sections.toSectionData().withAddedSection(),
+        )
+    }
+
+    override suspend fun setSectionMode(
+        playlist: Playlist,
+        sectionIndex: Int,
+        mode: SectionPlaybackMode,
+    ): MutableLibrary {
+        val playlistImpl =
+            requireNotNull(playlistUidMap[playlist.uid]) {
+                "Playlist to modify is not in this library"
+            }
+        return rewriteSections(
+            playlistImpl,
+            playlistImpl.sections.toSectionData().withSectionMode(sectionIndex, mode),
+        )
+    }
+
+    override suspend fun moveSection(
+        playlist: Playlist,
+        fromIndex: Int,
+        toIndex: Int,
+    ): MutableLibrary {
+        val playlistImpl =
+            requireNotNull(playlistUidMap[playlist.uid]) {
+                "Playlist to modify is not in this library"
+            }
+        return rewriteSections(
+            playlistImpl,
+            playlistImpl.sections.toSectionData().withMovedSection(fromIndex, toIndex),
+        )
+    }
+
+    override suspend fun moveSong(
+        playlist: Playlist,
+        fromSection: Int,
+        fromIndex: Int,
+        toSection: Int,
+        toIndex: Int,
+    ): MutableLibrary {
+        val playlistImpl =
+            requireNotNull(playlistUidMap[playlist.uid]) {
+                "Playlist to modify is not in this library"
+            }
+        return rewriteSections(
+            playlistImpl,
+            playlistImpl.sections.toSectionData().withMovedSong(
+                fromSection,
+                fromIndex,
+                toSection,
+                toIndex,
+            ),
+        )
+    }
+
+    override suspend fun duplicateSong(
+        playlist: Playlist,
+        fromSection: Int,
+        fromIndex: Int,
+        toSection: Int,
+        toIndex: Int,
+    ): MutableLibrary {
+        val playlistImpl =
+            requireNotNull(playlistUidMap[playlist.uid]) {
+                "Playlist to modify is not in this library"
+            }
+        return rewriteSections(
+            playlistImpl,
+            playlistImpl.sections.toSectionData().withDuplicatedSong(
+                fromSection,
+                fromIndex,
+                toSection,
+                toIndex,
+            ),
+        )
     }
 
     override suspend fun deletePlaylist(playlist: Playlist): MutableLibrary {
@@ -114,8 +238,43 @@ internal data class LibraryImpl(
         return copy(playlists = playlists - playlistImpl)
     }
 
+    /**
+     * Commit [sections] as the new sections of [playlistImpl], returning the updated library.
+     */
+    private suspend fun rewriteSections(
+        playlistImpl: PlaylistImpl,
+        sections: List<SectionData<Song>>,
+    ): MutableLibrary {
+        val normalized = sections.normalizedSections()
+        playlistImpl.core.prePlaylist.handle.rewriteSections(
+            normalized.map { section ->
+                PlaylistSectionInput(
+                    mode = section.mode,
+                    songs = section.songs,
+                    isDefault = section.isDefault,
+                )
+            },
+        )
+        val core =
+            NewPlaylistCore(
+                playlistImpl.core.prePlaylist,
+                normalized.map { section ->
+                    PlaylistSectionImpl(
+                        mode = section.mode,
+                        songs = section.songs,
+                        isDefault = section.isDefault,
+                    )
+                },
+            )
+        val newPlaylist = PlaylistImpl(core)
+        return copy(playlists = playlists - playlistImpl + newPlaylist)
+    }
+
+    private fun List<PlaylistSection>.toSectionData() =
+        map { SectionData(it.mode, it.songs, it.isDefault) }
+
     private class NewPlaylistCore(
         override val prePlaylist: PrePlaylistInfo,
-        override val songs: List<Song>,
+        override val sections: List<PlaylistSection>,
     ) : PlaylistCore
 }

@@ -39,6 +39,8 @@ import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Musikr
 import org.oxycblt.musikr.MutableLibrary
 import org.oxycblt.musikr.Playlist
+import org.oxycblt.musikr.PlaylistSectionInput
+import org.oxycblt.musikr.SectionPlaybackMode
 import org.oxycblt.musikr.Song
 import org.oxycblt.musikr.Storage
 import org.oxycblt.musikr.cache.MutableCache
@@ -161,6 +163,42 @@ interface MusicRepository {
      * @param songs The new [Song]s to be contained in the [Playlist].
      */
     suspend fun rewritePlaylist(playlist: Playlist, songs: List<Song>)
+
+    /**
+     * Replace the sections of a [Playlist] with the given [sections].
+     *
+     * @param playlist The playlist to update.
+     * @param sections The new sections of the playlist, in order.
+     */
+    suspend fun rewritePlaylistSections(playlist: Playlist, sections: List<PlaylistSectionInput>)
+
+    /** Append a new empty REGULAR section to a [Playlist]. */
+    suspend fun addPlaylistSection(playlist: Playlist)
+
+    /** Change the playback mode of a section of a [Playlist]. */
+    suspend fun setPlaylistSectionMode(
+        playlist: Playlist,
+        sectionIndex: Int,
+        mode: SectionPlaybackMode,
+    )
+
+    /** Move a song between (or within) sections of a [Playlist]. */
+    suspend fun movePlaylistSong(
+        playlist: Playlist,
+        fromSection: Int,
+        fromIndex: Int,
+        toSection: Int,
+        toIndex: Int,
+    )
+
+    /** Duplicate a song into another (or the same) section of a [Playlist]. */
+    suspend fun duplicatePlaylistSong(
+        playlist: Playlist,
+        fromSection: Int,
+        fromIndex: Int,
+        toSection: Int,
+        toIndex: Int = -1,
+    )
 
     /**
      * Request that a music loading operation is started by the current [IndexingWorker]. Does
@@ -353,6 +391,66 @@ constructor(
         val library = synchronized(this) { library ?: return }
         L.d("Rewriting $playlist with ${songs.size} songs")
         val newLibrary = library.rewritePlaylist(playlist, songs)
+        synchronized(this) { this.library = newLibrary }
+        withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
+    }
+
+    override suspend fun rewritePlaylistSections(
+        playlist: Playlist,
+        sections: List<PlaylistSectionInput>,
+    ) {
+        val library = synchronized(this) { library ?: return }
+        L.d("Rewriting sections of $playlist")
+        val newLibrary = library.rewritePlaylistSections(playlist, sections)
+        synchronized(this) { this.library = newLibrary }
+        withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
+    }
+
+    override suspend fun addPlaylistSection(playlist: Playlist) {
+        val library = synchronized(this) { library ?: return }
+        L.d("Adding a section to $playlist")
+        val newLibrary = library.addSection(playlist)
+        synchronized(this) { this.library = newLibrary }
+        withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
+    }
+
+    override suspend fun setPlaylistSectionMode(
+        playlist: Playlist,
+        sectionIndex: Int,
+        mode: SectionPlaybackMode,
+    ) {
+        val library = synchronized(this) { library ?: return }
+        L.d("Setting section $sectionIndex of $playlist to $mode")
+        val newLibrary = library.setSectionMode(playlist, sectionIndex, mode)
+        synchronized(this) { this.library = newLibrary }
+        withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
+    }
+
+    override suspend fun movePlaylistSong(
+        playlist: Playlist,
+        fromSection: Int,
+        fromIndex: Int,
+        toSection: Int,
+        toIndex: Int,
+    ) {
+        val library = synchronized(this) { library ?: return }
+        L.d("Moving song in $playlist from section $fromSection to section $toSection")
+        val newLibrary = library.moveSong(playlist, fromSection, fromIndex, toSection, toIndex)
+        synchronized(this) { this.library = newLibrary }
+        withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
+    }
+
+    override suspend fun duplicatePlaylistSong(
+        playlist: Playlist,
+        fromSection: Int,
+        fromIndex: Int,
+        toSection: Int,
+        toIndex: Int,
+    ) {
+        val library = synchronized(this) { library ?: return }
+        L.d("Duplicating song in $playlist into section $toSection")
+        val newLibrary =
+            library.duplicateSong(playlist, fromSection, fromIndex, toSection, toIndex)
         synchronized(this) { this.library = newLibrary }
         withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
     }

@@ -72,7 +72,9 @@ abstract class MaterialDragCallback : ItemTouchHelper.Callback() {
     private val itemTranslateZString = Spatial.DEFAULT
     private val itemAnims = mutableMapOf<View, AnimBundle>()
 
-    final override fun getMovementFlags(
+    // Open (not final) so subclasses such as PlaylistDragCallback can deny swipe for
+    // specific items (e.g. section headers) while keeping drag. Default behavior unchanged.
+    override fun getMovementFlags(
         recyclerView: RecyclerView,
         viewHolder: RecyclerView.ViewHolder,
     ) =

@@ -21,6 +21,7 @@ package org.oxycblt.auxio.detail.list
 import android.annotation.SuppressLint
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.StringRes
@@ -35,6 +36,7 @@ import org.oxycblt.auxio.IntegerTable
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.ItemEditHeaderBinding
 import org.oxycblt.auxio.databinding.ItemEditableSongBinding
+import org.oxycblt.auxio.databinding.ItemPlaylistSectionHeaderBinding
 import org.oxycblt.auxio.list.EditableListListener
 import org.oxycblt.auxio.list.Item
 import org.oxycblt.auxio.list.PlainHeader
@@ -49,6 +51,7 @@ import org.oxycblt.auxio.util.context
 import org.oxycblt.auxio.util.getAttrColorCompat
 import org.oxycblt.auxio.util.inflater
 import org.oxycblt.musikr.Playlist
+import org.oxycblt.musikr.SectionPlaybackMode
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
 
@@ -61,11 +64,11 @@ import timber.log.Timber as L
  */
 class PlaylistDetailListAdapter(private val listener: Listener) :
     DetailListAdapter(listener, DIFF_CALLBACK) {
-    private var isEditing = false
 
     override fun getItemViewType(position: Int) =
         when (getItem(position)) {
             is EditHeader -> EditHeaderViewHolder.VIEW_TYPE
+            is PlaylistSectionHeader -> PlaylistSectionHeaderViewHolder.VIEW_TYPE
             is Song -> PlaylistSongViewHolder.VIEW_TYPE
             else -> super.getItemViewType(position)
         }
@@ -73,6 +76,8 @@ class PlaylistDetailListAdapter(private val listener: Listener) :
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
         when (viewType) {
             EditHeaderViewHolder.VIEW_TYPE -> EditHeaderViewHolder.from(parent)
+            PlaylistSectionHeaderViewHolder.VIEW_TYPE ->
+                PlaylistSectionHeaderViewHolder.from(parent)
             PlaylistSongViewHolder.VIEW_TYPE -> PlaylistSongViewHolder.from(parent)
             else -> super.onCreateViewHolder(parent, viewType)
         }
@@ -84,38 +89,48 @@ class PlaylistDetailListAdapter(private val listener: Listener) :
     ) {
         super.onBindViewHolder(holder, position, payloads)
 
-        if (payloads.isEmpty()) {
+        // Full-bind on empty payloads and on payloads that are all null (content changes
+        // dispatched with a null payload, e.g. UpdateInstructions.Change): those must
+        // rebind or the UI stays stale (this was why the shuffle-mode toggle appeared to
+        // do nothing). Non-null payloads are indicator-only updates handled by superclasses.
+        val fullBind = payloads.isEmpty() || payloads.all { (it as Any?) == null }
+        if (fullBind) {
             when (val item = getItem(position)) {
                 is EditHeader -> (holder as EditHeaderViewHolder).bind(item, listener)
+                is PlaylistSectionHeader ->
+                    (holder as PlaylistSectionHeaderViewHolder).bind(item, listener)
                 is Song -> (holder as PlaylistSongViewHolder).bind(item, listener)
             }
         }
 
         if (holder is ViewHolder) {
-            holder.updateEditing(isEditing)
+            // No edit mode: always "editing" so handles/gestures are active and song drag
+            // handles show in normal mode.
+            holder.updateEditing(true)
         }
-    }
-
-    fun setEditing(editing: Boolean) {
-        if (editing == isEditing) {
-            // Nothing to do.
-            return
-        }
-        L.d("Updating editing state [old: $isEditing new: $editing]")
-        this.isEditing = editing
-        notifyItemRangeChanged(0, currentList.size, PAYLOAD_EDITING_CHANGED)
     }
 
     /** An extended [DetailListAdapter.Listener] for [PlaylistDetailListAdapter]. */
     interface Listener : DetailListAdapter.Listener<Song>, EditableListListener {
-        /** Called when the "edit" option is selected in the edit header. */
-        fun onStartEdit()
+        /** No longer used: playlists have no edit mode. */
+        fun onStartEdit() = Unit
 
         /** Called when the user selects "add a song" from the edit header's add menu. */
         fun onAddSong()
 
         /** Called when the user selects "add a section" from the edit header's add menu. */
         fun onAddSection()
+
+        /** Called when the shuffle-mode toggle of a playlist section header is pressed. */
+        fun onToggleSectionMode(sectionIndex: Int)
+
+        /**
+         * Called when the menu button of a playlist song is pressed, with the song's current
+         * adapter position so the exact song occurrence (and its section) can be identified.
+         */
+        fun onOpenMenu(item: Song, position: Int) {
+            onOpenMenu(item)
+        }
     }
 
     /**
@@ -132,10 +147,19 @@ class PlaylistDetailListAdapter(private val listener: Listener) :
     }
 
     private companion object {
-        val PAYLOAD_EDITING_CHANGED = Any()
-
         val DIFF_CALLBACK =
             object : SimpleDiffCallback<Item>() {
+                // Section headers keep a stable diff identity across reorders/mode toggles
+                // (the default header is unique; regular headers are interchangeable), so
+                // Diff dispatches moves/changes for them instead of remove+insert churn.
+                // Content equality (for StateFlow) remains the data-class default.
+                override fun areItemsTheSame(oldItem: Item, newItem: Item): Boolean =
+                    if (oldItem is PlaylistSectionHeader && newItem is PlaylistSectionHeader) {
+                        oldItem.isDefault == newItem.isDefault
+                    } else {
+                        oldItem == newItem
+                    }
+
                 override fun areContentsTheSame(oldItem: Item, newItem: Item) =
                     when (oldItem) {
                         is Song if newItem is Song ->
@@ -146,6 +170,12 @@ class PlaylistDetailListAdapter(private val listener: Listener) :
 
                         is EditHeader if newItem is EditHeader ->
                             EditHeaderViewHolder.DIFF_CALLBACK.areContentsTheSame(oldItem, newItem)
+
+                        is PlaylistSectionHeader if newItem is PlaylistSectionHeader ->
+                            PlaylistSectionHeaderViewHolder.DIFF_CALLBACK.areContentsTheSame(
+                                oldItem,
+                                newItem,
+                            )
 
                         else -> DetailListAdapter.DIFF_CALLBACK.areContentsTheSame(oldItem, newItem)
                     }
@@ -176,12 +206,7 @@ private class EditHeaderViewHolder private constructor(private val binding: Item
      */
     fun bind(editHeader: EditHeader, listener: PlaylistDetailListAdapter.Listener) {
         binding.headerTitle.text = binding.context.getString(editHeader.titleRes)
-        // Add a Tooltip based on the content description so that the purpose of this
-        // button can be clear.
-        binding.headerEdit.apply {
-            TooltipCompat.setTooltipText(this, contentDescription)
-            setOnClickListener { listener.onStartEdit() }
-        }
+        // No edit mode: the pencil is not actionable, only shown as a label for the header.
         binding.headerAdd.apply {
             TooltipCompat.setTooltipText(this, contentDescription)
             setOnClickListener { showAddMenu(it, listener) }
@@ -216,16 +241,11 @@ private class EditHeaderViewHolder private constructor(private val binding: Item
     }
 
     override fun updateEditing(editing: Boolean) {
-        binding.headerEdit.apply {
-            isVisible = !editing
-            isClickable = !editing
-            isFocusable = !editing
-            jumpDrawablesToCurrentState()
-        }
+        // No edit mode: the header shows the add menu and sort menu permanently.
         binding.headerSort.apply {
-            isVisible = editing
-            isClickable = editing
-            isFocusable = editing
+            isVisible = true
+            isClickable = true
+            isFocusable = true
             jumpDrawablesToCurrentState()
         }
     }
@@ -250,6 +270,151 @@ private class EditHeaderViewHolder private constructor(private val binding: Item
             object : SimpleDiffCallback<EditHeader>() {
                 override fun areContentsTheSame(oldItem: EditHeader, newItem: EditHeader) =
                     oldItem.titleRes == newItem.titleRes
+            }
+    }
+}
+
+/**
+ * A [PlainHeader] variant that displays a playlist section's name (or "Default section") and its
+ * playback mode, along with actions to toggle the mode and move the section.
+ *
+ * @param index The section's index within the playlist.
+ * @param mode The section's playback mode.
+ * @param isDefault Whether this is the playlist's default section.
+ */
+data class PlaylistSectionHeader(
+    val index: Int,
+    val mode: SectionPlaybackMode,
+    val isDefault: Boolean,
+) : PlainHeader {
+    // Sections are labeled by what they are (default-ness + playback mode), not numbered.
+    // NOTE: equality must stay content-based (all properties): StateFlow conflates equal
+    // lists, so mode-only changes must produce a non-equal header or the emission (and UI
+    // update) is suppressed. Stable diff identity lives in the adapter's DIFF_CALLBACK.
+    override val titleRes: Int
+        get() =
+            when {
+                isDefault && mode == SectionPlaybackMode.SHUFFLE ->
+                    R.string.lbl_default_shuffled_section
+                isDefault -> R.string.lbl_default_regular_section
+                mode == SectionPlaybackMode.SHUFFLE -> R.string.lbl_shuffled_section
+                else -> R.string.lbl_regular_section
+            }
+}
+
+/**
+ * Displays a [PlaylistSectionHeader] and its actions. Use [from] to create an instance.
+ */
+private class PlaylistSectionHeaderViewHolder
+private constructor(private val binding: ItemPlaylistSectionHeaderBinding) :
+    RecyclerView.ViewHolder(binding.root),
+    PlaylistDetailListAdapter.ViewHolder,
+    MaterialDragCallback.ViewHolder {
+    override val enabled: Boolean
+        get() = dragHandle.isVisible
+
+    override val root = binding.root
+    override val body = binding.headerBody
+    override val delete = binding.headerBackground
+    override val liftableBackground =
+        MaterialShapeDrawable.createWithElevationOverlay(binding.root.context).apply {
+            fillColor = binding.context.getAttrColorCompat(MR.attr.colorSurfaceContainerHigh)
+            alpha = 0
+        }
+
+    override val roundableBackground: Drawable
+        get() =
+            MaterialShapeDrawable.createWithElevationOverlay(binding.context).apply {
+                fillColor = binding.context.getAttrColorCompat(MR.attr.colorSurface)
+            }
+
+    private val dragHandle: View
+        get() = binding.headerDrag
+
+    /**
+     * Bind new data to this instance.
+     *
+     * @param header The new [PlaylistSectionHeader] to bind.
+     * @param listener An [PlaylistDetailListAdapter.Listener] to bind interactions to.
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    fun bind(header: PlaylistSectionHeader, listener: PlaylistDetailListAdapter.Listener) {
+        // Reset the swipe scrim when re-bound, same as playlist songs.
+        binding.headerBackground.isInvisible = true
+        val context = binding.context
+        binding.headerDrag.apply {
+            TooltipCompat.setTooltipText(this, contentDescription)
+            // Long-press drag is disabled in MaterialDragCallback, so start the drag on touch
+            // down on the handle, same as playlist songs.
+            setOnTouchListener { _, motionEvent ->
+                performClick()
+                if (motionEvent.actionMasked == MotionEvent.ACTION_DOWN) {
+                    listener.onPickUp(this@PlaylistSectionHeaderViewHolder)
+                    true
+                } else false
+            }
+        }
+        // Labeled by what the section is right now (default-ness + playback mode), e.g.
+        // "Default shuffled section" or "Regular section" -- no positional numbering.
+        binding.headerTitle.text = context.getString(header.titleRes)
+        binding.headerShuffle.apply {
+            setIconResource(
+                if (header.mode == SectionPlaybackMode.SHUFFLE) {
+                    R.drawable.ic_shuffle_on_24
+                } else {
+                    R.drawable.ic_shuffle_off_24
+                },
+            )
+            // The tooltip describes the mode the section will switch to when pressed.
+            val toggleLabel =
+                context.getString(
+                    if (header.mode == SectionPlaybackMode.SHUFFLE) {
+                        R.string.lbl_section_regular
+                    } else {
+                        R.string.lbl_section_shuffle
+                    },
+                )
+            contentDescription = toggleLabel
+            TooltipCompat.setTooltipText(this, toggleLabel)
+            setOnClickListener { listener.onToggleSectionMode(header.index) }
+        }
+        // No edit mode: the up/down arrows are removed; the header drag handle is always shown.
+    }
+
+    override fun updateEditing(editing: Boolean) {
+        binding.headerDrag.apply {
+            isVisible = true
+            isClickable = true
+            isFocusable = true
+            jumpDrawablesToCurrentState()
+        }
+    }
+
+    companion object {
+        /** A unique ID for this [RecyclerView.ViewHolder] type. */
+        const val VIEW_TYPE = IntegerTable.VIEW_TYPE_PLAYLIST_SECTION_HEADER
+
+        /**
+         * Create a new instance.
+         *
+         * @param parent The parent to inflate this instance from.
+         * @return A new instance.
+         */
+        fun from(parent: ViewGroup) =
+            PlaylistSectionHeaderViewHolder(
+                ItemPlaylistSectionHeaderBinding.inflate(parent.context.inflater, parent, false),
+            )
+
+        /** A comparator that can be used with DiffUtil. */
+        val DIFF_CALLBACK =
+            object : SimpleDiffCallback<PlaylistSectionHeader>() {
+                override fun areContentsTheSame(
+                    oldItem: PlaylistSectionHeader,
+                    newItem: PlaylistSectionHeader,
+                ) =
+                    oldItem.index == newItem.index &&
+                        oldItem.mode == newItem.mode &&
+                        oldItem.isDefault == newItem.isDefault
             }
     }
 }
@@ -296,6 +461,9 @@ private constructor(private val binding: ItemEditableSongBinding) :
     @SuppressLint("ClickableViewAccessibility")
     fun bind(song: Song, listener: PlaylistDetailListAdapter.Listener) {
         listener.bind(song, this, binding.interactBody, menuButton = binding.songMenu)
+        // Rebind the menu button so the exact occurrence (section + index) can be identified,
+        // evaluated at click time rather than bind time.
+        binding.songMenu.setOnClickListener { listener.onOpenMenu(song, bindingAdapterPosition) }
         listener.bind(this, binding.songDragHandle)
         binding.songAlbumCover.bind(song)
         binding.songName.text = song.name.resolve(binding.context)
@@ -316,9 +484,11 @@ private constructor(private val binding: ItemEditableSongBinding) :
     }
 
     override fun updateEditing(editing: Boolean) {
-        binding.songDragHandle.isInvisible = !editing
-        binding.songMenu.isInvisible = editing
-        binding.interactBody.isEnabled = !editing
+        // No edit mode: always draggable (handle visible), swipable (menu hidden), and
+        // interactive so songs can be played/tapped directly.
+        binding.songDragHandle.isVisible = true
+        binding.songMenu.isVisible = false
+        binding.interactBody.isEnabled = true
     }
 
     companion object {

@@ -32,15 +32,16 @@ import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.FragmentDetailBinding
 import org.oxycblt.auxio.detail.list.PlaylistDetailListAdapter
 import org.oxycblt.auxio.detail.list.PlaylistDragCallback
+import org.oxycblt.auxio.detail.list.PlaylistSectionHeader
 import org.oxycblt.auxio.list.Item
 import org.oxycblt.auxio.list.ListFragment
 import org.oxycblt.auxio.list.menu.Menu
 import org.oxycblt.auxio.music.PlaylistDecision
 import org.oxycblt.auxio.music.PlaylistMessage
 import org.oxycblt.auxio.music.resolve
+import org.oxycblt.auxio.playback.PlaySong
 import org.oxycblt.auxio.playback.PlaybackDecision
 import org.oxycblt.auxio.playback.formatDurationMs
-import org.oxycblt.auxio.ui.DialogAwareNavigationListener
 import org.oxycblt.auxio.util.collect
 import org.oxycblt.auxio.util.collectImmediately
 import org.oxycblt.auxio.util.context
@@ -51,6 +52,7 @@ import org.oxycblt.auxio.util.showToast
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.MusicParent
 import org.oxycblt.musikr.Playlist
+import org.oxycblt.musikr.SectionPlaybackMode
 import org.oxycblt.musikr.Song
 import org.oxycblt.musikr.playlist.m3u.M3U
 import timber.log.Timber as L
@@ -68,7 +70,7 @@ class PlaylistDetailFragment :
     private val args: PlaylistDetailFragmentArgs by navArgs()
     private val playlistListAdapter = PlaylistDetailListAdapter(this)
     private var touchHelper: ItemTouchHelper? = null
-    private var editNavigationListener: DialogAwareNavigationListener? = null
+    private val playlistDragCallback by lazy { PlaylistDragCallback(detailModel) }
     private var getContentLauncher: ActivityResultLauncher<String>? = null
     private var pendingImportTarget: Playlist? = null
 
@@ -78,8 +80,6 @@ class PlaylistDetailFragment :
 
     override fun onBindingCreated(binding: FragmentDetailBinding, savedInstanceState: Bundle?) {
         super.onBindingCreated(binding, savedInstanceState)
-
-        editNavigationListener = DialogAwareNavigationListener(detailModel::dropPlaylistEdit)
 
         getContentLauncher =
             registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -94,13 +94,8 @@ class PlaylistDetailFragment :
 
         // --- UI SETUP ---
 
-        binding.detailEditToolbar.apply {
-            setNavigationOnClickListener { detailModel.dropPlaylistEdit() }
-            setOnMenuItemClickListener(this@PlaylistDetailFragment)
-        }
-
         touchHelper =
-            ItemTouchHelper(PlaylistDragCallback(detailModel)).also {
+            ItemTouchHelper(playlistDragCallback).also {
                 it.attachToRecyclerView(binding.detailRecycler)
             }
 
@@ -109,11 +104,10 @@ class PlaylistDetailFragment :
         detailModel.setPlaylist(args.playlistUid)
         collectImmediately(
             detailModel.currentPlaylist,
-            detailModel.editedPlaylist,
+            detailModel.playlistSections,
             ::updatePlaylist,
         )
         collectImmediately(detailModel.playlistSongList, ::updateList)
-        collectImmediately(detailModel.editedPlaylist, ::updateEditedList)
         collect(detailModel.toShow.flow, ::handleShow)
         collect(listModel.menu.flow, ::handleMenu)
         collectImmediately(listModel.selected, ::updateSelection)
@@ -133,26 +127,8 @@ class PlaylistDetailFragment :
             return true
         }
 
-        if (item.itemId == R.id.action_save) {
-            detailModel.savePlaylistEdit()
-            return true
-        }
-
+        // No edit mode: there is nothing to save, all gestures apply immediately.
         return false
-    }
-
-    override fun onStart() {
-        super.onStart()
-        // Once we add the destination change callback, we will receive another initialization call,
-        // so handle that by resetting the flag.
-        requireNotNull(editNavigationListener) { "NavigationListener was not available" }
-            .attach(findNavController())
-    }
-
-    override fun onStop() {
-        super.onStop()
-        requireNotNull(editNavigationListener) { "NavigationListener was not available" }
-            .release(findNavController())
     }
 
     override fun onDestroyBinding(binding: FragmentDetailBinding) {
@@ -163,7 +139,6 @@ class PlaylistDetailFragment :
         // Avoid possible race conditions that could cause a bad replace instruction to be consumed
         // during list initialization and crash the app. Could happen if the user is fast enough.
         detailModel.playlistSongInstructions.consume()
-        editNavigationListener = null
     }
 
     override fun onPlayParent(parent: Playlist) {
@@ -178,8 +153,39 @@ class PlaylistDetailFragment :
         playbackModel.play(item, detailModel.playInPlaylistWith)
     }
 
+    override fun onRealClick(item: Song, viewHolder: RecyclerView.ViewHolder) {
+        // Pass the tapped occurrence's section so playback starts in that section even when
+        // the same song also appears in earlier sections (a plain indexOf would find the
+        // first occurrence and make the tapped section appear ignored).
+        val with = detailModel.playInPlaylistWith
+        val effective =
+            if (with is PlaySong.FromPlaylist) {
+                PlaySong.FromPlaylist(
+                    with.which,
+                    sectionIndexAtAdapterPosition(viewHolder.bindingAdapterPosition),
+                )
+            } else {
+                with
+            }
+        playbackModel.play(item, effective)
+    }
+
+    /** The index of the section containing the item at [adapterPosition], or null if none. */
+    private fun sectionIndexAtAdapterPosition(adapterPosition: Int): Int? {
+        var sectionIndex = -1
+        for ((position, listItem) in detailModel.playlistSongList.value.withIndex()) {
+            if (listItem is PlaylistSectionHeader) {
+                sectionIndex++
+            }
+            if (position == adapterPosition) {
+                return sectionIndex.takeIf { it >= 0 }
+            }
+        }
+        return null
+    }
+
     override fun onStartEdit() {
-        detailModel.startPlaylistEdit()
+        // No edit mode: unreachable (the header's pencil is hidden).
     }
 
     override fun onAddSong() {
@@ -190,11 +196,22 @@ class PlaylistDetailFragment :
     }
 
     override fun onAddSection() {
-        // Sections are not supported yet, so this intentionally does nothing for now.
-        L.d("Add section selected, but playlist sections are not implemented yet")
+        detailModel.addSectionToPlaylist()
+    }
+
+    override fun onToggleSectionMode(sectionIndex: Int) {
+        detailModel.toggleSectionMode(sectionIndex)
     }
 
     override fun onPickUp(viewHolder: RecyclerView.ViewHolder) {
+        // Capture what is being dragged before ItemTouchHelper starts: section headers carry a
+        // section index for reorder drops, songs default to a song drag.
+        val item = detailModel.playlistSongList.value.getOrNull(viewHolder.bindingAdapterPosition)
+        if (item is PlaylistSectionHeader) {
+            playlistDragCallback.beginSectionDrag(viewHolder)
+        } else {
+            playlistDragCallback.beginSongDrag(viewHolder)
+        }
         requireNotNull(touchHelper) { "ItemTouchHelper was not available" }.startDrag(viewHolder)
     }
 
@@ -207,11 +224,44 @@ class PlaylistDetailFragment :
         listModel.openMenu(R.menu.playlist_song, item, detailModel.playInPlaylistWith)
     }
 
+    override fun onOpenMenu(item: Song, position: Int) {
+        // Identify the exact song occurrence (section + index) so move/duplicate-to-section
+        // actions operate on the song that was tapped, even if it appears multiple times.
+        var sectionIndex = -1
+        var songIndex = -1
+        var currentSongIndex = 0
+        for ((adapterPosition, listItem) in detailModel.playlistSongList.value.withIndex()) {
+            when (listItem) {
+                is PlaylistSectionHeader -> {
+                    sectionIndex++
+                    currentSongIndex = 0
+                }
+                is Song -> {
+                    if (adapterPosition == position) {
+                        songIndex = currentSongIndex
+                    }
+                    currentSongIndex++
+                }
+                else -> {}
+            }
+        }
+        listModel.openMenu(
+            R.menu.playlist_song,
+            item,
+            detailModel.playInPlaylistWith,
+            sectionIndex,
+            songIndex,
+        )
+    }
+
     override fun onOpenSortMenu() {
         findNavController().navigateSafe(PlaylistDetailFragmentDirections.sort())
     }
 
-    private fun updatePlaylist(playlist: Playlist?, editedPlaylist: List<Song>?) {
+    private fun updatePlaylist(
+        playlist: Playlist?,
+        sections: List<WorkingPlaylistSection>?,
+    ) {
         if (playlist == null) {
             // Playlist we were showing no longer exists.
             findNavController().navigateUp()
@@ -219,13 +269,12 @@ class PlaylistDetailFragment :
         }
         val binding = requireBinding()
         binding.detailNormalToolbar.title = playlist.name.resolve(requireContext())
-        binding.detailEditToolbar.title =
-            getString(R.string.fmt_editing, playlist.name.resolve(requireContext()))
 
-        if (editedPlaylist != null) {
-            L.d("Binding edited playlist image")
+        val workingSongs = sections?.flatMap { it.songs }
+        if (workingSongs != null) {
+            L.d("Binding playlist image")
             binding.detailCover.bind(
-                editedPlaylist,
+                workingSongs,
                 binding.context.getString(R.string.desc_playlist_image, playlist.name),
                 R.drawable.ic_playlist_24,
                 playlist.uid.toString().hashCode(),
@@ -239,8 +288,8 @@ class PlaylistDetailFragment :
         // Nothing about a playlist is applicable to the sub-head text.
         binding.detailSubhead.isVisible = false
 
-        val songs = editedPlaylist ?: playlist.songs
-        val durationMs = editedPlaylist?.sumOf { it.durationMs } ?: playlist.durationMs
+        val songs = workingSongs ?: playlist.songs
+        val durationMs = workingSongs?.sumOf { it.durationMs } ?: playlist.durationMs
         // The song count of the playlist maps to the info text.
         binding.detailInfo.text =
             if (songs.isNotEmpty()) {
@@ -253,9 +302,9 @@ class PlaylistDetailFragment :
                 binding.context.getString(R.string.def_song_count)
             }
 
-        val playable = playlist.songs.isNotEmpty() && editedPlaylist == null
+        val playable = songs.isNotEmpty()
         if (!playable) {
-            L.d("Playlist is being edited or is empty, disabling playback options")
+            L.d("Playlist is empty, disabling playback options")
         }
 
         binding.detailPlayButton?.apply {
@@ -276,23 +325,6 @@ class PlaylistDetailFragment :
 
     private fun updateList(list: List<Item>) {
         playlistListAdapter.update(list, detailModel.playlistSongInstructions.consume())
-    }
-
-    private fun updateEditedList(editedPlaylist: List<Song>?) {
-        playlistListAdapter.setEditing(editedPlaylist != null)
-        listModel.dropSelection()
-
-        if (editedPlaylist != null) {
-            L.d("Updating save button state")
-            requireBinding()
-                .detailEditToolbar
-                .setMenuItemEnabled(
-                    R.id.action_save,
-                    editedPlaylist != detailModel.currentPlaylist.value?.songs,
-                )
-        }
-
-        updateMultiToolbar()
     }
 
     private fun handleShow(show: Show?) {
@@ -441,10 +473,8 @@ class PlaylistDetailFragment :
     private fun updateMultiToolbar() {
         val id =
             when {
-                detailModel.editedPlaylist.value != null -> {
-                    L.d("Currently editing playlist, showing edit toolbar")
-                    R.id.detail_edit_toolbar
-                }
+                // Playlist details always show the normal toolbar; playlists have no edit mode
+                // and a dedicated Save/close toolbar.
                 listModel.selected.value.isNotEmpty() -> {
                     L.d("Currently selecting, showing selection toolbar")
                     R.id.detail_selection_toolbar

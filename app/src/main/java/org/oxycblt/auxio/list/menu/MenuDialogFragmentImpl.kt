@@ -21,18 +21,23 @@ package org.oxycblt.auxio.list.menu
 import android.view.MenuItem
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
+import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import dagger.hilt.android.AndroidEntryPoint
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.DialogMenuBinding
 import org.oxycblt.auxio.detail.DetailViewModel
+import org.oxycblt.auxio.detail.PlaylistDetailFragmentDirections
+import org.oxycblt.auxio.detail.decision.PlaylistSectionPickerDialog
 import org.oxycblt.auxio.list.ListViewModel
 import org.oxycblt.auxio.music.MusicViewModel
 import org.oxycblt.auxio.music.resolve
 import org.oxycblt.auxio.music.resolveNames
+import org.oxycblt.auxio.playback.PlaySong
 import org.oxycblt.auxio.playback.PlaybackViewModel
 import org.oxycblt.auxio.playback.formatDurationMs
 import org.oxycblt.auxio.util.getPlural
+import org.oxycblt.auxio.util.navigateSafe
 import org.oxycblt.auxio.util.share
 import org.oxycblt.auxio.util.showToast
 import org.oxycblt.musikr.Artist
@@ -57,8 +62,18 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
     override val parcel
         get() = args.parcel
 
-    // Nothing to disable in song menus.
-    override fun getDisabledItemIds(menu: Menu.ForSong) = setOf<Int>()
+    override fun getDisabledItemIds(menu: Menu.ForSong): Set<Int> {
+        val playlist = (menu.playWith as? PlaySong.FromPlaylist)?.which
+        if (playlist == null || menu.sectionIndex < 0 || menu.songIndex < 0) {
+            // Section actions only apply to a specific song occurrence within a playlist.
+            return setOf(R.id.action_move_to_section, R.id.action_duplicate_to_section)
+        }
+        if (playlist.sections.size < 2) {
+            // Moving requires another section to move to.
+            return setOf(R.id.action_move_to_section)
+        }
+        return setOf()
+    }
 
     override fun updateMenu(binding: DialogMenuBinding, menu: Menu.ForSong) {
         val context = requireContext()
@@ -81,12 +96,31 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
                 requireContext().showToast(R.string.lng_queue_added)
             }
             R.id.action_playlist_add -> musicModel.addToPlaylist(menu.song)
+            R.id.action_move_to_section ->
+                openSectionPicker(menu, PlaylistSectionPickerDialog.ACTION_MOVE)
+            R.id.action_duplicate_to_section ->
+                openSectionPicker(menu, PlaylistSectionPickerDialog.ACTION_DUPLICATE)
             R.id.action_artist_details -> detailModel.showArtist(menu.song)
             R.id.action_album_details -> detailModel.showAlbum(menu.song.album)
             R.id.action_share -> requireContext().share(menu.song)
             R.id.action_detail -> detailModel.showSong(menu.song)
             else -> error("Unexpected menu item selected $item")
         }
+    }
+
+    private fun openSectionPicker(menu: Menu.ForSong, actionCode: Int) {
+        val playlist = (menu.playWith as? PlaySong.FromPlaylist)?.which ?: return
+        // This dialog has already been popped by the time this runs, so the current destination
+        // is the underlying (playlist detail) fragment that defines this action.
+        findNavController().navigateSafe(
+            PlaylistDetailFragmentDirections.moveSongToSection(
+                playlist.uid,
+                menu.song.uid,
+                menu.sectionIndex,
+                menu.songIndex,
+                actionCode,
+            ),
+        )
     }
 }
 

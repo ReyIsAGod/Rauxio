@@ -22,7 +22,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -30,6 +32,7 @@ import org.oxycblt.auxio.R
 import org.oxycblt.auxio.detail.list.DiscDivider
 import org.oxycblt.auxio.detail.list.DiscHeader
 import org.oxycblt.auxio.detail.list.EditHeader
+import org.oxycblt.auxio.detail.list.PlaylistSectionHeader
 import org.oxycblt.auxio.detail.list.SongProperty
 import org.oxycblt.auxio.detail.list.SortHeader
 import org.oxycblt.auxio.list.BasicHeader
@@ -52,6 +55,9 @@ import org.oxycblt.musikr.Genre
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.MusicParent
 import org.oxycblt.musikr.Playlist
+import org.oxycblt.musikr.PlaylistSection
+import org.oxycblt.musikr.PlaylistSectionInput
+import org.oxycblt.musikr.SectionPlaybackMode
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
 
@@ -170,11 +176,29 @@ constructor(
         field = MutableEvent<UpdateInstructions>()
 
     /**
-     * The new playlist songs created during the current editing session. Null if no editing session
-     * is occurring.
+     * The working copy of the current playlist's sections shown in the UI. Structural changes
+     * (dragging, swiping, adding) mutate this synchronously and are persisted as they happen;
+     * there is no separate edit mode.
      */
-    val editedPlaylist: StateFlow<List<Song>?>
-        field = MutableStateFlow<List<Song>?>(null)
+    val playlistSections: StateFlow<List<WorkingPlaylistSection>?>
+        field = MutableStateFlow<List<WorkingPlaylistSection>?>(null)
+
+    /**
+     * The section snapshot last adopted from (or written to) the persisted playlist. Used to
+     * tell apart our own writes from external changes when refreshing.
+     */
+    @Volatile private var lastPersistedSections: List<PlaylistSectionInput>? = null
+
+    /** Chain serializing section persists so writes land in the order they were made. */
+    private var persistChain: Job? = null
+
+    /**
+     * Working sections mid-drag. Stepwise drag moves update only this (and the adapter list),
+     * not [playlistSections], so collectors (cover image, duration, toolbar) don't re-run on
+     * every stepwise move during a drag. Committed to [playlistSections] when the drag ends
+     * via [persistWorkingSections].
+     */
+    private var dragWorkingSections: List<WorkingPlaylistSection>? = null
 
     /** The [PlaySong] instructions to use when playing a [Song] from [Genre] details. */
     val playInPlaylistWith
@@ -213,9 +237,55 @@ constructor(
                 refreshDetail(genre, currentGenre, _genreSongList, genreSongInstructions, replace)
             }
             MusicType.PLAYLISTS -> {
-                refreshPlaylist(currentPlaylist.value?.uid ?: return)
+                val uid = currentPlaylist.value?.uid ?: return
+                val persisted = detailGenerator.playlist(uid)?.parent
+                if (persisted == null) {
+                    // The playlist we were showing no longer exists.
+                    adoptPlaylist(null)
+                    return
+                }
+                val working = playlistSections.value
+                if (working == null) {
+                    refreshPlaylist(uid)
+                    return
+                }
+                if (dragWorkingSections != null) {
+                    // A drag is in progress: keep its uncommitted state (committed on drop).
+                    currentPlaylist.value = persisted
+                    return
+                }
+                val persistedWorking = persisted.sections.map { it.toWorkingSection() }
+                val persistedInputs = persistedWorking.toSectionInputs()
+                val workingInputs = working.toSectionInputs()
+                when {
+                    persistedInputs == workingInputs -> {
+                        // Our own write landed (or nothing changed): keep the identical
+                        // working state, but refresh the playlist object itself. Playback
+                        // and the toolbar read section modes/order from it, so leaving it
+                        // stale makes section changes appear to do nothing.
+                        currentPlaylist.value = persisted
+                    }
+                    workingInputs == lastPersistedSections -> {
+                        // No local changes beyond the last persisted snapshot, so this is
+                        // an external change (e.g. a song added from the Songs tab).
+                        // Adopt it instead of keeping stale working sections forever.
+                        L.d("Adopting external playlist change into working state")
+                        playlistSections.value = persistedWorking
+                        lastPersistedSections = persistedInputs
+                        currentPlaylist.value = persisted
+                        refreshPlaylist(uid, UpdateInstructions.Diff)
+                    }
+                    else -> {
+                        // Local changes are still in flight (e.g. a drag): keep the
+                        // working state, which will be persisted in full on completion.
+                        currentPlaylist.value = persisted
+                    }
+                }
             }
-            else -> error("Unexpected music type $type")
+            else -> {
+                val album = detailGenerator.album(currentAlbum.value?.uid ?: return)
+                refreshDetail(album, currentAlbum, albumSongList, albumSongInstructions, replace)
+            }
         }
     }
 
@@ -400,130 +470,513 @@ constructor(
         if (uid === currentPlaylist.value?.uid) {
             return
         }
+        playlistSections.value = null
+        dragWorkingSections = null
+        lastPersistedSections = null
         refreshPlaylist(uid)
     }
 
-    /** Start a playlist editing session. Does nothing if a playlist is not being shown. */
-    fun startPlaylistEdit() {
-        val playlist = currentPlaylist.value ?: return
-        L.d("Starting playlist edit")
-        editedPlaylist.value = playlist.songs
-        refreshPlaylist(playlist.uid)
-    }
-
     /**
-     * End a playlist editing session and commits it to the database. Does nothing if there was no
-     * prior editing session.
+     * Persist the current working sections to the database, unless they already match the last
+     * persisted snapshot. Writes are chained so they land in the order they were made.
      */
-    fun savePlaylistEdit() {
+    fun persistWorkingSections() {
+        // Commit any in-progress drag state with a single emission now the drag has ended.
+        dragWorkingSections?.let {
+            playlistSections.value = it
+            dragWorkingSections = null
+        }
         val playlist = currentPlaylist.value ?: return
-        val editedPlaylist = editedPlaylist.value ?: return
-        L.d("Committing playlist edits")
-        viewModelScope.launch(Dispatchers.IO) {
-            musicRepository.rewritePlaylist(playlist, editedPlaylist)
-            // TODO: The user could probably press some kind of button if they were fast enough.
-            //  Think of a better way to handle this state.
-            this@DetailViewModel.editedPlaylist.value = null
-            refreshPlaylist(playlist.uid)
-        }
+        val working = playlistSections.value ?: return
+        val previous = persistChain
+        persistChain =
+            viewModelScope.launch(Dispatchers.IO) {
+                previous?.join()
+                // Snapshot on the background thread: building it copies every section's song
+                // list, which must not happen on the main thread at drag end. `working` is
+                // effectively immutable (gestures replace lists rather than mutating captured
+                // ones), so reading it here is safe.
+                val snapshot = working.toSectionInputs()
+                if (snapshot == lastPersistedSections) {
+                    return@launch
+                }
+                try {
+                    musicRepository.rewritePlaylistSections(playlist, snapshot)
+                    lastPersistedSections = snapshot
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    L.e("Failed to persist playlist sections", e)
+                    lastPersistedSections = null
+                }
+            }
     }
 
     /**
-     * End a playlist editing session and keep the prior state. Does nothing if there was no prior
-     * editing session.
-     *
-     * @return true if the session was ended, false otherwise.
-     */
-    fun dropPlaylistEdit(): Boolean {
-        val playlist = currentPlaylist.value ?: return false
-        if (editedPlaylist.value == null) {
-            // Nothing to do.
-            return false
-        }
-        editedPlaylist.value = null
-        refreshPlaylist(playlist.uid)
-        return true
-    }
-
-    /**
-     * Apply a [Sort] to the edited playlist. Does nothing if not in an editing session.
+     * Apply a [Sort] to the songs of each section (section boundaries and modes are preserved)
+     * and persist the result.
      *
      * @param sort The [Sort] to apply.
      */
     fun applyPlaylistSongSort(sort: Sort) {
         val playlist = currentPlaylist.value ?: return
-        editedPlaylist.value = sort.songs(editedPlaylist.value ?: return)
-        refreshPlaylist(playlist.uid, UpdateInstructions.Replace(1))
+        val working = playlistSections.value ?: return
+        playlistSections.value =
+            working.map { section ->
+                WorkingPlaylistSection(
+                    mode = section.mode,
+                    songs = sort.songs(section.songs).toMutableList(),
+                    isDefault = section.isDefault,
+                )
+            }
+        refreshPlaylist(playlist.uid, UpdateInstructions.Diff)
+        persistWorkingSections()
     }
 
     /**
-     * (Visually) move a song in the current playlist. Does nothing if not in an editing session.
+     * (Visually) move a song stepwise during a drag, within or across sections. Called on
+     * every item the dragged song crosses; other songs rearrange to make space exactly as
+     * they do for within-section drags, including when the drag enters another section.
+     * The result is persisted when the drag ends.
      *
-     * @param from The start position, in the list adapter data.
+     * Stepwise targets are the adapter item being crossed: a song (the dragged song ends up
+     * just past it in the drag direction, in that song's section), a section header/divider
+     * (the dragged song enters the next section at its start when dragging down, or the
+     * previous section at its end when dragging up), or the edit header (start of the first
+     * section).
+     *
+     * @param from The dragged song's position, in the list adapter data.
      * @param to The destination position, in the list adapter data.
-     * @return true if the song was moved, false otherwise.
+     * @return The dragged song's new adapter position after the move, or -1 if it did not move.
      */
-    fun movePlaylistSongs(from: Int, to: Int): Boolean {
-        val playlist = currentPlaylist.value ?: return false
-        val editedPlaylist = (editedPlaylist.value ?: return false).toMutableList()
-        val realFrom = from - 1
-        val realTo = to - 1
-        if (realFrom !in editedPlaylist.indices || realTo !in editedPlaylist.indices) {
-            return false
+    fun movePlaylistSongs(from: Int, to: Int): Int {
+        val playlist = currentPlaylist.value ?: return -1
+        val working = dragWorkingSections ?: playlistSections.value ?: return -1
+        if (from == to) return -1
+        val (fromSection, fromIndex) = locateWorkingSong(from) ?: return -1
+        val list = _playlistSongList.value
+        val targetItem = list.getOrNull(to) ?: return -1
+
+        // Insertion point in the post-removal section lists, which makes within- and
+        // cross-section stepwise moves uniform.
+        val postSizes = working.map { it.songs.size }.toMutableList()
+        postSizes[fromSection]--
+
+        fun headerSectionAt(adapterPosition: Int): Int {
+            var sectionIndex = -1
+            for ((position, item) in list.withIndex()) {
+                if (item is PlaylistSectionHeader) sectionIndex++
+                if (position == adapterPosition) return sectionIndex.coerceAtLeast(0)
+            }
+            return 0
         }
-        L.d("Moving playlist song from $realFrom [$from] to $realTo [$to]")
-        editedPlaylist.add(realFrom, editedPlaylist.removeAt(realTo))
-        this.editedPlaylist.value = editedPlaylist
-        refreshPlaylist(playlist.uid, UpdateInstructions.Move(from, to))
-        return true
+
+        fun nextHeaderSectionAfter(adapterPosition: Int): Int? {
+            var headersSeen = 0
+            for ((position, item) in list.withIndex()) {
+                if (position > adapterPosition) break
+                if (item is PlaylistSectionHeader) headersSeen++
+            }
+            return headersSeen.takeIf { it in working.indices }
+        }
+
+        val (toSection, toIndex) =
+            when (targetItem) {
+                is Song -> {
+                    val (targetSection, targetIndexPre) = locateWorkingSong(to) ?: return -1
+                    val targetIndexPost =
+                        if (targetSection == fromSection && fromIndex < targetIndexPre) {
+                            targetIndexPre - 1
+                        } else {
+                            targetIndexPre
+                        }
+                    targetSection to
+                        if (to > from) targetIndexPost + 1 else targetIndexPost
+                }
+                is PlaylistSectionHeader -> {
+                    val headerSection = headerSectionAt(to)
+                    if (to > from) {
+                        headerSection to 0
+                    } else {
+                        val previous = (headerSection - 1).coerceAtLeast(0)
+                        previous to postSizes[previous]
+                    }
+                }
+                is PlainDivider -> {
+                    val nextSection = nextHeaderSectionAfter(to) ?: return -1
+                    if (to > from) {
+                        nextSection to 0
+                    } else {
+                        val previous = (nextSection - 1).coerceAtLeast(0)
+                        previous to postSizes[previous]
+                    }
+                }
+                is EditHeader -> 0 to 0
+                else -> return -1
+            }
+        if (toSection == fromSection && toIndex == fromIndex) {
+            return -1
+        }
+        L.d(
+            "Moving playlist song from section $fromSection index $fromIndex to " +
+                "section $toSection index $toIndex",
+        )
+        // Copy only the affected sections: everything else is shared with the previous
+        // snapshot (gestures never mutate captured lists in place). Keeping this
+        // O(affected songs) instead of O(all songs) per stepwise drag move avoids jank.
+        val mutable =
+            working
+                .mapIndexed { index, section ->
+                    if (index == fromSection || index == toSection) {
+                        workingSection(section.mode, section.songs, section.isDefault)
+                    } else {
+                        section
+                    }
+                }
+                .toMutableList()
+        val song = mutable[fromSection].songs.removeAt(fromIndex)
+        mutable[toSection].songs.add(
+            toIndex.coerceIn(0, mutable[toSection].songs.size),
+            song,
+        )
+        // Do not emit playlistSections mid-drag: that would re-run cover/duration/toolbar
+        // work in the fragment on every stepwise move. The adapter list (below) is all the
+        // drag needs; persistWorkingSections commits this state when the drag ends.
+        dragWorkingSections = mutable
+        // The Move destination must be the dragged song's position in the NEW list, which
+        // differs from the raw target position when the target was a header/divider (the
+        // song lands on the other side of them). Using the raw target there desyncs
+        // ItemTouchHelper's tracking and stalls/kills the drag at section boundaries.
+        val newAdapterPosition =
+            insertionAdapterPosition(toSection, toIndex, mutable.map { it.songs.size }) ?: to
+        refreshPlaylist(playlist.uid, UpdateInstructions.Move(from, newAdapterPosition))
+        return newAdapterPosition
     }
 
     /**
-     * (Visually) remove a song in the current playlist. Does nothing if not in an editing session.
+     * Remove a song from the current playlist and persist the result.
      *
      * @param at The position of the item to remove, in the list adapter data.
      */
     fun removePlaylistSong(at: Int) {
         val playlist = currentPlaylist.value ?: return
-        val editedPlaylist = (editedPlaylist.value ?: return).toMutableList()
-        val realAt = at - 1
-        if (realAt !in editedPlaylist.indices) {
-            return
-        }
-        L.d("Removing playlist song at $realAt [$at]")
-        editedPlaylist.removeAt(realAt)
-        this.editedPlaylist.value = editedPlaylist
-        refreshPlaylist(
-            playlist.uid,
-            if (editedPlaylist.isNotEmpty()) {
-                UpdateInstructions.Remove(at, 1)
-            } else {
-                L.d("Playlist will be empty after removal, removing header")
-                UpdateInstructions.Remove(at - 1, 3)
-            },
-        )
+        val working = playlistSections.value ?: return
+        val (sectionIndex, songIndex) = locateWorkingSong(at) ?: return
+        L.d("Removing playlist song at $songIndex [$at] from section $sectionIndex")
+        val mutable = working.deepCopyWorkingSections()
+        mutable[sectionIndex].songs.removeAt(songIndex)
+        // The section itself is kept even if it becomes empty (it is skipped during playback).
+        playlistSections.value = mutable.normalizedWorkingSections()
+        // Granular removal: only the swiped item leaves the adapter list.
+        refreshPlaylist(playlist.uid, UpdateInstructions.Remove(at, 1))
+        persistWorkingSections()
     }
 
     /**
-     * (Visually) add a [Song] to the end of the playlist being edited. Does nothing if not in an
-     * editing session. The song is only persisted once the editing session is saved.
-     *
-     * @param song The [Song] to add to the edited playlist.
+     * Remove the section at [sectionIndex] together with its songs, and persist the result.
+     * Used by swiping a section header, the same gesture as swiping a song away. If it was
+     * the only section, a single empty default section remains (normalized invariant).
      */
-    fun addSongToEditedPlaylist(song: Song) {
+    fun removePlaylistSection(sectionIndex: Int) {
         val playlist = currentPlaylist.value ?: return
-        val editedPlaylist = (editedPlaylist.value ?: return).toMutableList()
-        val wasEmpty = editedPlaylist.isEmpty()
-        editedPlaylist.add(song)
-        this.editedPlaylist.value = editedPlaylist
-        // Account for the edit header at position 0.
+        val working = playlistSections.value ?: return
+        if (sectionIndex !in working.indices) return
+        L.d("Removing playlist section $sectionIndex")
+        val oldSizes = working.map { it.songs.size }
+        val headerPos = insertionAdapterPosition(sectionIndex, 0, oldSizes)?.minus(1)
+        val mutable = working.deepCopyWorkingSections().toMutableList()
+        mutable.removeAt(sectionIndex)
+        playlistSections.value = mutable.normalizedWorkingSections()
+        // Granular removal of the section block: [divider] + header + songs, plus the
+        // following divider when removing the first section (it has no divider of its own
+        // in the new list). The single-section case falls back to Diff since a fresh empty
+        // default header replaces the old one.
         val instructions =
-            if (wasEmpty) {
-                UpdateInstructions.Diff
+            if (headerPos != null && working.size > 1) {
+                val blockStart = if (sectionIndex > 0) headerPos - 1 else headerPos
+                val blockCount =
+                    (if (sectionIndex > 0) 1 else 0) + 1 + oldSizes[sectionIndex] +
+                        if (sectionIndex == 0) 1 else 0
+                UpdateInstructions.Remove(blockStart, blockCount)
             } else {
-                UpdateInstructions.Add(editedPlaylist.size, 1)
+                UpdateInstructions.Diff
             }
         refreshPlaylist(playlist.uid, instructions)
+        persistWorkingSections()
+    }
+
+    /** Add a [Song] to the end of the current playlist's default section and persist it. */
+    fun addSongToPlaylist(song: Song) = addSongsToPlaylist(listOf(song))
+
+    /**
+     * Add [songs] to the end of the current playlist's default section, in order, and persist
+     * the result as a single write.
+     */
+    fun addSongsToPlaylist(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        val playlist = currentPlaylist.value ?: return
+        val working = playlistSections.value ?: return
+        val mutable = working.deepCopyWorkingSections().normalizedWorkingSections().toMutableList()
+        val defaultIndex = mutable.indexOfFirst { it.isDefault }
+        val sizes = mutable.map { it.songs.size }
+        val insertionPos = insertionAdapterPosition(defaultIndex, sizes[defaultIndex], sizes)
+        mutable[defaultIndex].songs.addAll(songs)
+        playlistSections.value = mutable.normalizedWorkingSections()
+        val instructions =
+            insertionPos?.let { UpdateInstructions.Add(it, songs.size) } ?: UpdateInstructions.Diff
+        refreshPlaylist(playlist.uid, instructions)
+        persistWorkingSections()
+    }
+
+    /** Prepend a new empty REGULAR section to the very top of the playlist and persist it. */
+    fun addSectionToPlaylist() {
+        val playlist = currentPlaylist.value ?: return
+        val working = playlistSections.value ?: return
+        val oldListSize = _playlistSongList.value.size
+        val mutable = working.deepCopyWorkingSections().normalizedWorkingSections().toMutableList()
+        mutable.add(
+            0,
+            WorkingPlaylistSection(
+                mode = SectionPlaybackMode.REGULAR,
+                songs = mutableListOf(),
+                isDefault = false,
+            ),
+        )
+        playlistSections.value = mutable.normalizedWorkingSections()
+        // Granular insert at the top (just below the edit header): the new header plus the
+        // divider that now precedes the previously-first section.
+        val insertedCount = buildPlaylistList(playlistSections.value ?: mutable).size - oldListSize
+        val instructions =
+            if (oldListSize > 0 && insertedCount > 0) {
+                UpdateInstructions.Add(1, insertedCount)
+            } else {
+                UpdateInstructions.Diff
+            }
+        refreshPlaylist(playlist.uid, instructions)
+        persistWorkingSections()
+    }
+
+    /** Toggle the playback mode of a section and persist the result. */
+    fun toggleSectionMode(sectionIndex: Int) {
+        val playlist = currentPlaylist.value ?: return
+        val working = playlistSections.value ?: return
+        if (sectionIndex !in working.indices) return
+        val mutable = working.deepCopyWorkingSections().toMutableList()
+        val section = mutable[sectionIndex]
+        val toggled =
+            if (section.mode == SectionPlaybackMode.SHUFFLE) {
+                SectionPlaybackMode.REGULAR
+            } else {
+                SectionPlaybackMode.SHUFFLE
+            }
+        mutable[sectionIndex] =
+            workingSection(
+                mode = toggled,
+                songs = section.songs,
+                isDefault = section.isDefault,
+            )
+        playlistSections.value = mutable
+        // Only the section header's label/icon changes: update just that item.
+        val headerPos = sectionHeaderAdapterPosition(sectionIndex)
+        val instructions =
+            headerPos?.let { UpdateInstructions.Change(it, 1) } ?: UpdateInstructions.Diff
+        refreshPlaylist(playlist.uid, instructions)
+        persistWorkingSections()
+    }
+
+    /** Move a section to a new position and persist the result. */
+    fun movePlaylistSection(fromIndex: Int, toIndex: Int) {
+        val playlist = currentPlaylist.value ?: return
+        val working = playlistSections.value ?: return
+        if (fromIndex !in working.indices || toIndex !in working.indices || fromIndex == toIndex) {
+            return
+        }
+        val mutable = working.deepCopyWorkingSections().toMutableList()
+        mutable.add(toIndex, mutable.removeAt(fromIndex))
+        playlistSections.value = mutable.normalizedWorkingSections()
+        // A section block move touches divider ownership at both boundaries, so there is
+        // no single-range adapter move that models it; use Diff. Header identity (see
+        // PlaylistSectionHeader) is stable across reorders, so Diff dispatches item moves
+        // for the block instead of removing/re-inserting the whole list.
+        refreshPlaylist(playlist.uid, UpdateInstructions.Diff)
+        persistWorkingSections()
+    }
+
+    /** Move a song to the end of another (or the same) section and persist the result. */
+    fun moveSongToSection(fromSection: Int, fromIndex: Int, toSection: Int) {
+        val playlist = currentPlaylist.value ?: return
+        val working = playlistSections.value ?: return
+        if (fromSection !in working.indices || toSection !in working.indices) return
+        if (fromIndex !in working[fromSection].songs.indices) return
+        val oldSizes = working.map { it.songs.size }
+        val fromAdapter = insertionAdapterPosition(fromSection, fromIndex, oldSizes)
+        val mutable = working.deepCopyWorkingSections()
+        val song = mutable[fromSection].songs.removeAt(fromIndex)
+        mutable[toSection].songs.add(song)
+        playlistSections.value = mutable.normalizedWorkingSections()
+        // Granular single-item move in the adapter list (total count unchanged).
+        val newSizes = mutable.map { it.songs.size }
+        val toAdapter =
+            insertionAdapterPosition(toSection, newSizes[toSection] - 1, newSizes)
+        val instructions =
+            if (fromAdapter != null && toAdapter != null && fromAdapter != toAdapter) {
+                UpdateInstructions.Move(fromAdapter, toAdapter)
+            } else {
+                UpdateInstructions.Diff
+            }
+        refreshPlaylist(playlist.uid, instructions)
+        persistWorkingSections()
+    }
+
+    /** Duplicate a song into another (or the same) section and persist the result. */
+    fun duplicateSongToSection(fromSection: Int, fromIndex: Int, toSection: Int) {
+        val playlist = currentPlaylist.value ?: return
+        val working = playlistSections.value ?: return
+        if (fromSection !in working.indices || toSection !in working.indices) return
+        if (fromIndex !in working[fromSection].songs.indices) return
+        val mutable = working.deepCopyWorkingSections()
+        val insertionPos =
+            insertionAdapterPosition(
+                toSection,
+                working[toSection].songs.size,
+                working.map { it.songs.size },
+            )
+        mutable[toSection].songs.add(mutable[fromSection].songs[fromIndex])
+        playlistSections.value = mutable
+        val instructions = insertionPos?.let { UpdateInstructions.Add(it, 1) } ?: UpdateInstructions.Diff
+        refreshPlaylist(playlist.uid, instructions)
+        persistWorkingSections()
+    }
+
+    /**
+     * Locate the song at [atAdapterPosition] in the current playlist list as a (section index,
+     * song index) pair, or null if there is no song at that position.
+     */
+    private fun locateWorkingSong(atAdapterPosition: Int): Pair<Int, Int>? {
+        var sectionIndex = -1
+        var songIndex = 0
+        for ((position, item) in _playlistSongList.value.withIndex()) {
+            when (item) {
+                is PlaylistSectionHeader -> {
+                    sectionIndex++
+                    songIndex = 0
+                }
+                is Song -> {
+                    if (position == atAdapterPosition) {
+                        return sectionIndex.takeIf { it >= 0 }?.let { it to songIndex }
+                    }
+                    songIndex++
+                }
+                else -> {}
+            }
+        }
+        return null
+    }
+
+    /** Adapter position of the header for [sectionIndex] in the current list, or null. */
+    private fun sectionHeaderAdapterPosition(sectionIndex: Int): Int? {
+        var headers = -1
+        for ((position, item) in _playlistSongList.value.withIndex()) {
+            if (item is PlaylistSectionHeader) {
+                headers++
+                if (headers == sectionIndex) return position
+            }
+        }
+        return null
+    }
+
+    /**
+     * Adapter position at which a song inserted at ([sectionIndex], [songIndex]) would land
+     * in a list built from [sizes] (per-section song counts, before insertion), or null if
+     * the current list is empty / the section is out of range.
+     */
+    private fun insertionAdapterPosition(
+        sectionIndex: Int,
+        songIndex: Int,
+        sizes: List<Int>,
+    ): Int? {
+        if (_playlistSongList.value.isEmpty() || sectionIndex !in sizes.indices) return null
+        var position = 1 // EditHeader
+        for (section in 0 until sectionIndex) {
+            if (section > 0) position++ // divider
+            position++ // header
+            position += sizes[section]
+        }
+        if (sectionIndex > 0) position++ // divider
+        position++ // header
+        return position + songIndex
+    }
+
+    /** Return the index of the section containing the item at [adapterPosition]. */
+    private fun toSectionOf(adapterPosition: Int): Int {
+        var sectionIndex = -1
+        for ((position, item) in _playlistSongList.value.withIndex()) {
+            if (item is PlaylistSectionHeader) {
+                sectionIndex++
+            }
+            if (position == adapterPosition) {
+                return sectionIndex.coerceAtLeast(0)
+            }
+        }
+        return 0
+    }
+
+    private fun List<WorkingPlaylistSection>.toSectionInputs() =
+        map { section ->
+            PlaylistSectionInput(
+                mode = section.mode,
+                songs = section.songs.toList(),
+                isDefault = section.isDefault,
+            )
+        }
+
+    /** Conversion from a persisted playlist section to its working-copy counterpart. */
+    private fun PlaylistSection.toWorkingSection() =
+        WorkingPlaylistSection(
+            mode = mode,
+            songs = songs.toMutableList(),
+            isDefault = isDefault,
+        )
+
+    private fun List<WorkingPlaylistSection>.deepCopyWorkingSections() =
+        map { section ->
+            WorkingPlaylistSection(
+                mode = section.mode,
+                songs = section.songs.toMutableList(),
+                isDefault = section.isDefault,
+            )
+        }
+
+    /** Build a working section with the given songs/mode/default flag (defensive copies). */
+    private fun workingSection(
+        mode: SectionPlaybackMode,
+        songs: List<Song>,
+        isDefault: Boolean,
+    ) = WorkingPlaylistSection(
+        mode = mode,
+        songs = songs.toMutableList(),
+        isDefault = isDefault,
+    )
+
+    private fun List<WorkingPlaylistSection>.normalizedWorkingSections():
+        List<WorkingPlaylistSection> {
+        if (isEmpty()) {
+            return listOf(
+                WorkingPlaylistSection(
+                    mode = SectionPlaybackMode.REGULAR,
+                    songs = mutableListOf(),
+                    isDefault = true,
+                ),
+            )
+        }
+        val defaultIndex = indexOfFirst { it.isDefault }.let { if (it == -1) 0 else it }
+        return mapIndexed { index, section ->
+            workingSection(
+                mode = section.mode,
+                songs = section.songs,
+                isDefault = index == defaultIndex,
+            )
+        }
     }
 
     private fun refreshAudioInfo(song: Song) {
@@ -576,6 +1029,19 @@ constructor(
         for ((i, section) in detail.sections.withIndex()) {
             val items =
                 when (section) {
+                    is DetailSection.PlaylistSongs -> {
+                        val header =
+                            PlaylistSectionHeader(
+                                index = i,
+                                mode = section.playlistSection.mode,
+                                isDefault = section.playlistSection.isDefault,
+                            )
+                        if (newList.isNotEmpty()) {
+                            newList.add(PlainDivider(null))
+                        }
+                        newList.add(header)
+                        section.playlistSection.songs
+                    }
                     is DetailSection.PlainSection<*> -> {
                         val header =
                             if (section is DetailSection.Songs) songHeader(section.stringRes)
@@ -622,30 +1088,85 @@ constructor(
         instructions: UpdateInstructions = UpdateInstructions.Diff,
     ) {
         L.d("Refreshing playlist list")
-        val edited = editedPlaylist.value
-        if (edited == null) {
-            val playlist = detailGenerator.playlist(uid)
-            refreshDetail(
-                playlist,
-                currentPlaylist,
-                _playlistSongList,
-                playlistSongInstructions,
-                null,
-            ) {
-                EditHeader(it)
+        // Mid-drag, rebuild from the uncommitted drag state rather than the last emitted
+        // playlistSections (which intentionally lags until the drag ends).
+        val working = dragWorkingSections ?: playlistSections.value
+        if (working == null) {
+            // Not open yet: build the list directly from the persisted playlist and adopt it so
+            // the first structural gesture can modify it in place.
+            val playlist = detailGenerator.playlist(uid)?.parent
+            adoptPlaylist(playlist)
+            val adopted = playlistSections.value
+            if (adopted == null) {
+                return
             }
+            // Put the instruction before emitting the list: collectors may run
+            // synchronously on value assignment, and putting afterwards would leave them
+            // consuming a stale (or null/Diff) instruction for this list.
+            playlistSongInstructions.put(instructions)
+            _playlistSongList.value = buildPlaylistList(adopted)
             return
         }
-        val list = mutableListOf<Item>()
-        if (edited.isNotEmpty()) {
-            val header = EditHeader(R.string.lbl_songs)
-            list.add(header)
-            list.addAll(edited)
-        }
         playlistSongInstructions.put(instructions)
-        _playlistSongList.value = list
+        _playlistSongList.value = buildPlaylistList(working)
+    }
+
+    /** Build the list data from [sections], preserving section order and modes. */
+    private fun buildPlaylistList(sections: List<WorkingPlaylistSection>): List<Item> {
+        val list = mutableListOf<Item>()
+        // The add/sort header stays as the first item; with no edit mode its pencil is gone
+        // (see item_edit_header.xml) but add-song/section and sort remain reachable.
+        list.add(EditHeader(R.string.lbl_songs))
+        sections.forEachIndexed { index, section ->
+            if (index > 0) {
+                list.add(PlainDivider(null))
+            }
+            list.add(
+                PlaylistSectionHeader(
+                    index = index,
+                    mode = section.mode,
+                    isDefault = section.isDefault,
+                ),
+            )
+            list.addAll(section.songs)
+        }
+        return list
+    }
+
+    /**
+     * Adopt [playlist] into the working state when no differing working state is pending, so it
+     * becomes the source of truth. A pending working state that differs is kept (e.g. an
+     * in-progress gesture) and returned without changes.
+     */
+    private fun adoptPlaylist(playlist: Playlist?): Boolean {
+        if (playlist == null) {
+            playlistSections.value = null
+            currentPlaylist.value = null
+            return false
+        }
+        val working = playlist.sections.map { it.toWorkingSection() }
+        val existing = playlistSections.value
+        if (existing != null && working.toSectionInputs() != lastPersistedSections) {
+            // Working state differs from what we last wrote; keep the user's working state.
+            currentPlaylist.value = playlist
+            return false
+        }
+        playlistSections.value = working
+        lastPersistedSections = working.toSectionInputs()
+        currentPlaylist.value = playlist
+        return true
     }
 }
+
+/**
+ * A section of the playlist being viewed: a playback mode, whether it is the default section,
+ * and its (mutable) songs.
+ */
+data class WorkingPlaylistSection(
+    val mode: SectionPlaybackMode,
+    val songs: MutableList<Song>,
+    val isDefault: Boolean,
+)
 
 /**
  * A command for navigation to detail views. These can be handled partially if a certain command

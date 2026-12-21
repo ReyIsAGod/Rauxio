@@ -23,6 +23,7 @@ import org.oxycblt.musikr.Artist
 import org.oxycblt.musikr.Genre
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.MutableLibrary
+import org.oxycblt.musikr.PlaylistSection
 import org.oxycblt.musikr.Song
 import org.oxycblt.musikr.graph.AlbumVertex
 import org.oxycblt.musikr.graph.ArtistVertex
@@ -123,8 +124,24 @@ private class LibraryFactoryImpl : LibraryFactory {
     private class PlaylistVertexCore(vertex: PlaylistVertex) : PlaylistCore {
         override val prePlaylist = vertex.prePlaylist
 
-        override val songs: List<Song> =
-            vertex.songVertices.mapNotNull { vertex -> vertex?.let { tag(it) } }
+        override val sections: List<PlaylistSection> =
+            buildList {
+                var offset = 0
+                for (preSection in vertex.prePlaylist.sections) {
+                    val sectionSongs =
+                        vertex.songVertices
+                            .slice(offset until offset + preSection.songPointers.size)
+                            .mapNotNull { songVertex -> songVertex?.let { tag<Song>(it) } }
+                    add(
+                        PlaylistSectionImpl(
+                            mode = preSection.mode,
+                            songs = sectionSongs,
+                            isDefault = preSection.isDefault,
+                        ),
+                    )
+                    offset += preSection.songPointers.size
+                }
+            }
     }
 
     private companion object {

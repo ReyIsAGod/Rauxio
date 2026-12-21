@@ -129,7 +129,7 @@ interface MutableLibrary : Library {
     suspend fun renamePlaylist(playlist: Playlist, name: String): MutableLibrary
 
     /**
-     * Add songs to a [Playlist].
+     * Add songs to a [Playlist]'s default section.
      *
      * This will commit to whatever playlist source the given [Playlist] was loaded from.
      *
@@ -149,6 +149,90 @@ interface MutableLibrary : Library {
      * @return a new [MutableLibrary] with the edited playlist
      */
     suspend fun rewritePlaylist(playlist: Playlist, songs: List<Song>): MutableLibrary
+
+    /**
+     * Replace the sections of a [Playlist] with the given [sections], committing them to
+     * whatever playlist source the given [Playlist] was loaded from.
+     *
+     * @param playlist the playlist to rewrite
+     * @param sections the new sections of the playlist, in order
+     * @return a new [MutableLibrary] with the edited playlist
+     */
+    suspend fun rewritePlaylistSections(
+        playlist: Playlist,
+        sections: List<PlaylistSectionInput>,
+    ): MutableLibrary
+
+    /**
+     * Append a new empty, REGULAR section to a [Playlist].
+     *
+     * @param playlist the playlist to add a section to
+     * @return a new [MutableLibrary] with the edited playlist
+     */
+    suspend fun addSection(playlist: Playlist): MutableLibrary
+
+    /**
+     * Change the playback mode of a section of a [Playlist].
+     *
+     * @param playlist the playlist to modify
+     * @param sectionIndex the index of the section to modify
+     * @param mode the new playback mode of the section
+     * @return a new [MutableLibrary] with the edited playlist
+     */
+    suspend fun setSectionMode(
+        playlist: Playlist,
+        sectionIndex: Int,
+        mode: SectionPlaybackMode,
+    ): MutableLibrary
+
+    /**
+     * Move a section of a [Playlist] to a new position.
+     *
+     * @param playlist the playlist to modify
+     * @param fromIndex the index of the section to move
+     * @param toIndex the index to move the section to
+     * @return a new [MutableLibrary] with the edited playlist
+     */
+    suspend fun moveSection(playlist: Playlist, fromIndex: Int, toIndex: Int): MutableLibrary
+
+    /**
+     * Move a song from one section of a [Playlist] to another (or within the same section).
+     *
+     * @param playlist the playlist to modify
+     * @param fromSection the index of the song's current section
+     * @param fromIndex the index of the song within its current section
+     * @param toSection the index of the section to move the song to
+     * @param toIndex the index to insert the song at in the target section, after removal from
+     *   the source section
+     * @return a new [MutableLibrary] with the edited playlist
+     */
+    suspend fun moveSong(
+        playlist: Playlist,
+        fromSection: Int,
+        fromIndex: Int,
+        toSection: Int,
+        toIndex: Int,
+    ): MutableLibrary
+
+    /**
+     * Duplicate a song from one section of a [Playlist] into another (or the same) section,
+     * leaving the original in place.
+     *
+     * @param playlist the playlist to modify
+     * @param fromSection the index of the song's current section
+     * @param fromIndex the index of the song within its current section
+     * @param toSection the index of the section to duplicate the song into
+     * @param toIndex the index to insert the copy at in the target section, or -1 to append it to
+     *   the end of the target section
+     * @return a new [MutableLibrary] with the edited playlist
+     */
+    suspend fun duplicateSong(
+        playlist: Playlist,
+        fromSection: Int,
+        fromIndex: Int,
+        toSection: Int,
+        toIndex: Int = -1,
+    ): MutableLibrary
 
     /**
      * Remove a [Playlist].

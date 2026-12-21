@@ -23,12 +23,15 @@ import android.os.Parcelable
 import androidx.room.TypeConverter
 import java.security.MessageDigest
 import java.util.UUID
+import kotlin.random.Random
 import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
 import org.oxycblt.musikr.covers.Cover
 import org.oxycblt.musikr.covers.CoverCollection
 import org.oxycblt.musikr.fs.Format
 import org.oxycblt.musikr.fs.Path
+import org.oxycblt.musikr.playlist.SectionData
+import org.oxycblt.musikr.playlist.sectionalPlaybackQueue
 import org.oxycblt.musikr.tag.Date
 import org.oxycblt.musikr.tag.Disc
 import org.oxycblt.musikr.tag.Name
@@ -388,6 +391,47 @@ interface Genre : MusicParent {
     val covers: CoverCollection
 }
 
+/** How the songs in a [PlaylistSection] should be ordered during playback. */
+enum class SectionPlaybackMode {
+    /** Play the section's songs in the order they appear in the section. */
+    REGULAR,
+
+    /** Play the section's songs in a shuffled order. */
+    SHUFFLE,
+}
+
+/**
+ * A section of a [Playlist]: an ordered group of songs with its own playback mode.
+ *
+ * Sections are played from top to bottom, finishing one section before starting the next. The
+ * same song may appear in more than one section (or multiple times in one section).
+ */
+interface PlaylistSection {
+    /** How this section's songs should be ordered during playback. */
+    val mode: SectionPlaybackMode
+    /** This section's songs, in order. */
+    val songs: List<Song>
+    /**
+     * Whether this is the playlist's default section. Every playlist has exactly one default
+     * section, which is where newly added songs go unless the user explicitly chooses another
+     * section.
+     */
+    val isDefault: Boolean
+}
+
+/**
+ * Input describing a [PlaylistSection] when (re)writing a [Playlist]'s sections.
+ *
+ * @param mode How the section's songs should be ordered during playback.
+ * @param songs The section's songs, in order.
+ * @param isDefault Whether this is the playlist's default section.
+ */
+data class PlaylistSectionInput(
+    val mode: SectionPlaybackMode,
+    val songs: List<Song>,
+    val isDefault: Boolean,
+)
+
 /**
  * A playlist.
  *
@@ -395,7 +439,41 @@ interface Genre : MusicParent {
  */
 interface Playlist : MusicParent {
     override val name: Name.Known
+
+    /**
+     * This playlist's sections, in playback order. Every playlist has at least one section: its
+     * default section.
+     */
+    val sections: List<PlaylistSection>
+
+    /** The default section of this playlist, where newly added songs go by default. */
+    val defaultSection: PlaylistSection
+        get() = sections.firstOrNull { it.isDefault } ?: sections.first()
+
+    /**
+     * All of this playlist's songs, flattened in section order. A song may appear multiple times
+     * if it is in multiple sections (or multiple times in one section).
+     */
     override val songs: List<Song>
+        get() = sections.flatMap { it.songs }
+
+    /**
+     * Build the playback queue for this playlist: sections are played from top to bottom,
+     * finishing one section before starting the next. REGULAR sections play in order, SHUFFLE
+     * sections play shuffled. If [shuffleAll] is true, every section is shuffled internally
+     * (section boundaries are still respected).
+     *
+     * @param random The generator used to shuffle SHUFFLE sections.
+     * @param shuffleAll Whether to shuffle every section internally, ignoring section modes.
+     * @return The songs in playback order. Empty sections contribute nothing.
+     */
+    fun playbackQueue(random: Random = Random.Default, shuffleAll: Boolean = false): List<Song> =
+        sectionalPlaybackQueue(
+            sections.map { SectionData(it.mode, it.songs, it.isDefault) },
+            random,
+            shuffleAll,
+        )
+
     /** The total duration of the songs in this genre, in milliseconds. */
     val durationMs: Long
     /** Useful information to quickly obtain a (single) cover for a Genre. */

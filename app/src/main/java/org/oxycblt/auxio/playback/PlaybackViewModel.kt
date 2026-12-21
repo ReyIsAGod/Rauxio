@@ -255,7 +255,8 @@ constructor(
             is PlaySong.FromAlbum -> playFromAlbumImpl(song, shuffle)
             is PlaySong.FromArtist -> playFromArtistImpl(song, with.which, shuffle)
             is PlaySong.FromGenre -> playFromGenreImpl(song, with.which, shuffle)
-            is PlaySong.FromPlaylist -> playFromPlaylistImpl(song, with.which, shuffle)
+            is PlaySong.FromPlaylist ->
+                playFromPlaylistImpl(song, with.which, shuffle, with.sectionIndex)
             is PlaySong.ByItself -> playItselfImpl(song, shuffle)
         }
     }
@@ -308,9 +309,14 @@ constructor(
         startPlaybackDecision(PlaybackDecision.PlayFromArtist(song))
     }
 
-    private fun playFromPlaylistImpl(song: Song, playlist: Playlist, shuffle: ShuffleMode) {
-        L.d("Playing $song from $playlist")
-        playImpl(commandFactory.songFromPlaylist(song, playlist, shuffle))
+    private fun playFromPlaylistImpl(
+        song: Song,
+        playlist: Playlist,
+        shuffle: ShuffleMode,
+        sectionIndex: Int?,
+    ) {
+        L.d("Playing $song from $playlist section $sectionIndex")
+        playImpl(commandFactory.songFromPlaylist(song, playlist, shuffle, sectionIndex))
     }
 
     private fun startPlaybackDecision(decision: PlaybackDecision) {
