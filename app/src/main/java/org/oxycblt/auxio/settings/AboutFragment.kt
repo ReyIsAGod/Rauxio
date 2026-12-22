@@ -18,17 +18,26 @@
  
 package org.oxycblt.auxio.settings
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.text.format.Formatter
 import android.view.LayoutInflater
+import androidx.appcompat.app.AlertDialog
 import androidx.core.net.toUri
 import androidx.core.view.updatePadding
 import androidx.fragment.app.activityViewModels
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.transition.MaterialFadeThrough
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import org.oxycblt.auxio.BuildConfig
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.FragmentAboutBinding
@@ -37,8 +46,10 @@ import org.oxycblt.auxio.playback.formatDurationMs
 import org.oxycblt.auxio.ui.ViewBindingFragment
 import org.oxycblt.auxio.util.collectImmediately
 import org.oxycblt.auxio.util.openInBrowser
+import org.oxycblt.auxio.util.showToast
 import org.oxycblt.auxio.util.startIntent
 import org.oxycblt.auxio.util.systemBarInsetsCompat
+import timber.log.Timber as L
 
 /**
  * A [ViewBindingFragment] that displays information about the app and the current music library.
@@ -48,6 +59,12 @@ import org.oxycblt.auxio.util.systemBarInsetsCompat
 @AndroidEntryPoint
 class AboutFragment : ViewBindingFragment<FragmentAboutBinding>() {
     private val musicModel: MusicViewModel by activityViewModels()
+
+    /** In-flight update check/download job, if any. */
+    private var updateJob: Job? = null
+
+    /** Download ID of the in-flight update download, if any. */
+    private var updateDownloadId: Long? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,6 +84,7 @@ class AboutFragment : ViewBindingFragment<FragmentAboutBinding>() {
             insets
         }
         binding.aboutVersion.text = BuildConfig.VERSION_NAME
+        binding.aboutCheckUpdates.setOnClickListener { checkForUpdates() }
         binding.aboutCode.setOnClickListener { requireContext().openInBrowser(LINK_SOURCE) }
         binding.aboutWiki.setOnClickListener { requireContext().openInBrowser(LINK_WIKI) }
         binding.aboutLicenses.setOnClickListener { requireContext().openInBrowser(LINK_LICENSES) }
@@ -93,6 +111,131 @@ class AboutFragment : ViewBindingFragment<FragmentAboutBinding>() {
         // VIEWMODEL SETUP
         collectImmediately(musicModel.statistics, ::updateStatistics)
     }
+
+    /**
+     * Check the Rauxio GitHub releases for a newer version. Shows an indeterminate dialog while
+     * checking, then either an up-to-date dialog or an update dialog offering to install.
+     */
+    private fun checkForUpdates() {
+        if (updateJob?.isActive == true) return
+        val progress = showUpdateProgress(R.string.lbl_checking_updates) { updateJob?.cancel() }
+        updateJob =
+            lifecycleScope.launch {
+                try {
+                    val release = UpdateChecker.fetchLatest()
+                    progress.dismiss()
+                    if (release == null) {
+                        requireContext().showToast(R.string.lbl_update_error)
+                        return@launch
+                    }
+                    if (!UpdateChecker.isNewer(release.version, BuildConfig.VERSION_NAME)) {
+                        MaterialAlertDialogBuilder(requireContext())
+                            .setTitle(R.string.lbl_up_to_date)
+                            .setMessage(
+                                getString(R.string.fmt_up_to_date, BuildConfig.VERSION_NAME)
+                            )
+                            .setPositiveButton(R.string.lbl_ok, null)
+                            .show()
+                        return@launch
+                    }
+                    showUpdateAvailable(release)
+                } catch (e: CancellationException) {
+                    progress.dismiss()
+                    throw e
+                }
+            }
+    }
+
+    /** Show the update-available dialog for [release], with an install action. */
+    private fun showUpdateAvailable(release: UpdateChecker.Release) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.lbl_update_available)
+            .setMessage(
+                getString(
+                    R.string.fmt_update_available,
+                    release.version,
+                    BuildConfig.VERSION_NAME,
+                )
+            )
+            .setPositiveButton(R.string.lbl_install_update) { _, _ -> installUpdate(release) }
+            .setNeutralButton(R.string.lbl_release_notes) { _, _ ->
+                requireContext().openInBrowser(release.htmlUrl)
+            }
+            .setNegativeButton(R.string.lbl_later, null)
+            .show()
+    }
+
+    /**
+     * Download [release]'s APK and open the system installer when it is ready. On Android 8+ the
+     * user must first allow installs from unknown sources; if that is not granted yet, send them
+     * to the system setting and ask them to tap Install update again afterwards.
+     */
+    private fun installUpdate(release: UpdateChecker.Release) {
+        if (updateJob?.isActive == true) return
+        val context = requireContext()
+        val canInstall =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                try {
+                    context.packageManager.canRequestPackageInstalls()
+                } catch (e: SecurityException) {
+                    L.w(e, "Failed to query install permission")
+                    false
+                }
+        if (!canInstall) {
+            context.showToast(R.string.lbl_allow_install_updates)
+            try {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        "package:${context.packageName}".toUri(),
+                    )
+                )
+            } catch (e: ActivityNotFoundException) {
+                context.showToast(R.string.err_no_app)
+            }
+            return
+        }
+        val progress =
+            showUpdateProgress(R.string.lbl_downloading_update) {
+                updateJob?.cancel()
+                updateDownloadId?.let { UpdateChecker.cancelDownload(context, it) }
+            }
+        updateJob =
+            lifecycleScope.launch {
+                try {
+                    val downloadId = UpdateChecker.download(context, release)
+                    updateDownloadId = downloadId
+                    val downloaded = UpdateChecker.awaitDownload(context, downloadId)
+                    updateDownloadId = null
+                    progress.dismiss()
+                    if (!downloaded) {
+                        context.showToast(R.string.lbl_update_download_error)
+                        return@launch
+                    }
+                    val file = UpdateChecker.updateFile(context, release.apkName)
+                    L.d("Launching installer for downloaded update ${file.name}")
+                    try {
+                        startActivity(UpdateChecker.installIntent(context, file))
+                    } catch (e: ActivityNotFoundException) {
+                        context.showToast(R.string.err_no_app)
+                    }
+                } catch (e: CancellationException) {
+                    updateDownloadId?.let { UpdateChecker.cancelDownload(context, it) }
+                    updateDownloadId = null
+                    progress.dismiss()
+                    throw e
+                }
+            }
+    }
+
+    /** Show a non-cancellable progress dialog with a cancel button wired to [onCancel]. */
+    private fun showUpdateProgress(messageRes: Int, onCancel: () -> Unit): AlertDialog =
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.lbl_check_updates)
+            .setMessage(messageRes)
+            .setCancelable(false)
+            .setNegativeButton(R.string.lbl_cancel) { _, _ -> onCancel() }
+            .show()
 
     private fun updateStatistics(statistics: MusicViewModel.Statistics?) {
         val binding = requireBinding()

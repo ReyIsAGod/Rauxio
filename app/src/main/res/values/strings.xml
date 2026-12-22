@@ -184,6 +184,19 @@
 
     <string name="lbl_about">About</string>
     <string name="lbl_version">Version</string>
+    <string name="lbl_check_updates">Check for updates</string>
+    <string name="lbl_checking_updates">Checking for updates…</string>
+    <string name="lbl_update_available">Update available</string>
+    <string name="fmt_update_available">Rauxio %1$s is available. You are currently on %2$s.</string>
+    <string name="lbl_install_update">Install update</string>
+    <string name="lbl_later">Later</string>
+    <string name="lbl_release_notes">Release notes</string>
+    <string name="lbl_downloading_update">Downloading update…</string>
+    <string name="lbl_up_to_date">You are up to date</string>
+    <string name="fmt_up_to_date">You are running the latest version (%1$s).</string>
+    <string name="lbl_update_error">Could not check for updates</string>
+    <string name="lbl_update_download_error">Update download failed</string>
+    <string name="lbl_allow_install_updates">Allow Rauxio to install updates, then tap Install update again</string>
     <string name="lbl_code">Source code</string>
     <string name="lbl_wiki">Wiki</string>
     <string name="lbl_licenses">Licenses</string>
