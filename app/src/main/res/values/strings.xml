@@ -97,6 +97,7 @@
     <string name="lbl_edit">Edit</string>
     <string name="lbl_add">Add</string>
     <string name="lbl_add_songs">Add songs</string>
+    <string name="lbl_add_song">Add song</string>
     <string name="lbl_add_section">Add section</string>
     <string name="lbl_section_regular">Regular</string>
     <string name="lbl_section_shuffle">Shuffle</string>

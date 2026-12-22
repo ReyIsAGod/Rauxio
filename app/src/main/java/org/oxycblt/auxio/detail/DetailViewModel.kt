@@ -542,8 +542,9 @@ constructor(
      * Stepwise targets are the adapter item being crossed: a song (the dragged song ends up
      * just past it in the drag direction, in that song's section), a section header/divider
      * (the dragged song enters the next section at its start when dragging down, or the
-     * previous section at its end when dragging up), or the edit header (start of the first
-     * section).
+     * previous section at its end when dragging up; crossing the first section's header
+     * upward has nowhere to go, so the song stays put), or the edit header (start of the
+     * first section).
      *
      * @param from The dragged song's position, in the list adapter data.
      * @param to The destination position, in the list adapter data.
@@ -597,8 +598,15 @@ constructor(
                     val headerSection = headerSectionAt(to)
                     if (to > from) {
                         headerSection to 0
+                    } else if (headerSection == 0) {
+                        // Crossing the first section's header upward: there is no section
+                        // above to enter and the song is already at the top of the first
+                        // section. Clamping the previous section to 0 would instead wrap
+                        // the song to the end of its own section (and flip-flop with the
+                        // first song on every subsequent drag event).
+                        return -1
                     } else {
-                        val previous = (headerSection - 1).coerceAtLeast(0)
+                        val previous = headerSection - 1
                         previous to postSizes[previous]
                     }
                 }
