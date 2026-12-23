@@ -18,6 +18,7 @@
  
 package org.oxycblt.auxio.search
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -52,9 +53,15 @@ class SearchViewModel
 constructor(
     private val musicRepository: MusicRepository,
     private val searchEngine: SearchEngine,
-    private val searchSettings: SearchSettings,
     private val playbackSettings: PlaybackSettings,
+    savedStateHandle: SavedStateHandle,
 ) : ViewModel(), MusicRepository.UpdateListener {
+    /** The type of music to search, taken from the home tab that opened search. */
+    private val scope =
+        requireNotNull(MusicType.fromIntCode(requireNotNull(savedStateHandle.get<Int>("scope")))) {
+            "Invalid search scope"
+        }
+
     private var lastQuery: String? = null
     private var currentSearchJob: Job? = null
 
@@ -108,26 +115,15 @@ constructor(
     }
 
     private suspend fun searchImpl(library: Library, query: String): List<Item> {
-        val filters = searchSettings.filters
-
+        // Only search the type of the tab that search was opened from.
         val items =
-            if (!filters.isEmpty()) {
-                SearchEngine.Items(
-                    songs = if (MusicType.SONGS in filters) library.songs else null,
-                    albums = if (MusicType.ALBUMS in filters) library.albums else null,
-                    artists = if (MusicType.ARTISTS in filters) library.artists else null,
-                    genres = if (MusicType.GENRES in filters) library.genres else null,
-                    playlists = if (MusicType.PLAYLISTS in filters) library.playlists else null,
-                )
-            } else {
-                SearchEngine.Items(
-                    songs = library.songs,
-                    albums = library.albums,
-                    artists = library.artists,
-                    genres = library.genres,
-                    playlists = library.playlists,
-                )
-            }
+            SearchEngine.Items(
+                songs = library.songs.takeIf { scope == MusicType.SONGS },
+                albums = library.albums.takeIf { scope == MusicType.ALBUMS },
+                artists = library.artists.takeIf { scope == MusicType.ARTISTS },
+                genres = library.genres.takeIf { scope == MusicType.GENRES },
+                playlists = library.playlists.takeIf { scope == MusicType.PLAYLISTS },
+            )
 
         val results = searchEngine.search(items, query)
 
@@ -179,20 +175,6 @@ constructor(
                 addAll(SORT.songs(it))
             }
         }
-    }
-
-    /** The current filters used for search. */
-    val filters: Set<MusicType>
-        get() = searchSettings.filters
-
-    /**
-     * Update the filters used by search. Will trigger a research.
-     *
-     * @param filters The new filters to use.
-     */
-    fun updateFilters(filters: Set<MusicType>) {
-        searchSettings.filters = filters
-        search(lastQuery)
     }
 
     private companion object {

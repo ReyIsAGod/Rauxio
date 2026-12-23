@@ -18,15 +18,21 @@
  
 package org.oxycblt.auxio.settings
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.fragment.app.activityViewModels
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import com.google.android.material.transition.MaterialFadeThrough
 import com.google.android.material.transition.MaterialSharedAxis
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.launch
 import org.oxycblt.auxio.R
+import org.oxycblt.auxio.discover.spotify.SpotifyClient
+import org.oxycblt.auxio.discover.spotify.SpotifyLoginActivity
 import org.oxycblt.auxio.music.MusicViewModel
 import org.oxycblt.auxio.settings.ui.WrappedDialogPreference
 import org.oxycblt.auxio.util.navigateSafe
@@ -48,6 +54,21 @@ class RootPreferenceFragment : BasePreferenceFragment(R.xml.preferences_root) {
         returnTransition = MaterialFadeThrough()
         exitTransition = MaterialFadeThrough()
         reenterTransition = MaterialSharedAxis(MaterialSharedAxis.X, false)
+    }
+
+    @Inject lateinit var spotify: SpotifyClient
+
+    override fun onResume() {
+        super.onResume()
+        // Also runs on return from the sign-in screen.
+        updateSpotifySummary()
+    }
+
+    private fun updateSpotifySummary() {
+        findPreference<Preference>(getString(R.string.set_key_spotify))
+            ?.setSummary(
+                if (spotify.isSignedIn) R.string.set_spotify_disconnect
+                else R.string.set_spotify_connect)
     }
 
     override fun onOpenDialogPreference(preference: WrappedDialogPreference) {
@@ -81,6 +102,16 @@ class RootPreferenceFragment : BasePreferenceFragment(R.xml.preferences_root) {
             getString(R.string.set_key_audio) -> {
                 L.d("Navigating to audio preferences")
                 findNavController().navigateSafe(RootPreferenceFragmentDirections.audioPeferences())
+            }
+            getString(R.string.set_key_spotify) -> {
+                if (spotify.isSignedIn) {
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        spotify.signOut()
+                        updateSpotifySummary()
+                    }
+                } else {
+                    startActivity(Intent(requireContext(), SpotifyLoginActivity::class.java))
+                }
             }
             getString(R.string.set_key_reindex) -> musicModel.refresh()
             getString(R.string.set_key_rescan) -> musicModel.rescan()

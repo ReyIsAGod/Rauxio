@@ -43,7 +43,6 @@ import org.oxycblt.auxio.list.ListViewModel
 import org.oxycblt.auxio.list.PlainDivider
 import org.oxycblt.auxio.list.PlainHeader
 import org.oxycblt.auxio.list.menu.Menu
-import org.oxycblt.auxio.music.MusicType
 import org.oxycblt.auxio.music.MusicViewModel
 import org.oxycblt.auxio.music.PlaylistDecision
 import org.oxycblt.auxio.music.PlaylistMessage
@@ -145,29 +144,6 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
                 L.d("Keyboard is not shown yet")
                 showKeyboard(this)
                 launchedKeyboard = true
-            }
-        }
-
-        val filters = searchModel.filters
-        binding.searchFilterSongs.isChecked = MusicType.SONGS in filters
-        binding.searchFilterAlbums.isChecked = MusicType.ALBUMS in filters
-        binding.searchFilterArtists.isChecked = MusicType.ARTISTS in filters
-        binding.searchFilterGenres.isChecked = MusicType.GENRES in filters
-        binding.searchFilterPlaylists.isChecked = MusicType.PLAYLISTS in filters
-        binding.searchFilters.apply {
-            setOnCheckedStateChangeListener { _, ids ->
-                val filters =
-                    ids.mapNotNullTo(mutableSetOf()) {
-                        when (it) {
-                            R.id.search_filter_songs -> MusicType.SONGS
-                            R.id.search_filter_albums -> MusicType.ALBUMS
-                            R.id.search_filter_artists -> MusicType.ARTISTS
-                            R.id.search_filter_genres -> MusicType.GENRES
-                            R.id.search_filter_playlists -> MusicType.PLAYLISTS
-                            else -> null
-                        }
-                    }
-                searchModel.updateFilters(filters)
             }
         }
 

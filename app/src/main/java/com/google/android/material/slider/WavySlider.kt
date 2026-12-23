@@ -23,12 +23,14 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
 import android.graphics.PointF
 import android.graphics.RectF
+import android.graphics.Shader
 import android.provider.Settings
 import android.util.AttributeSet
 import android.view.View
@@ -78,6 +80,16 @@ constructor(
 
     private val startPoint = PointF()
     private val endPoint = PointF()
+
+    /** Whether the current theme is Gold (see Theme.Auxio.Gold). */
+    private val isGoldTheme: Boolean by lazy {
+        context.obtainStyledAttributes(intArrayOf(R.attr.goldTheme)).use {
+            it.getBoolean(0, false)
+        }
+    }
+
+    private var cachedGoldShader: Shader? = null
+    private var cachedGoldTrackLength = -1f
 
     private val transparentTrackTint = ColorStateList.valueOf(Color.TRANSPARENT)
     // Necessary due to us clobbering it when we enable the wavy track
@@ -312,6 +324,9 @@ constructor(
             tmpTrackTintList.getColorForState(drawableState, tmpTrackTintList.defaultColor)
         wavePaint.color = activeTrackColor
         wavePaint.strokeWidth = displayedTrackThickness
+        // In the Gold theme the active (seek) track is the TachiPi gold gradient
+        // (design-language.md SS2.2) spanning the full track, like the brand title.
+        wavePaint.shader = if (isGoldTheme) goldGradientShader(trackLength) else null
 
         // Now
         val isRtl = layoutDirection == LAYOUT_DIRECTION_RTL
@@ -794,6 +809,27 @@ constructor(
         return true
     }
 
+    private fun goldGradientShader(trackLength: Float): Shader {
+        val cached = cachedGoldShader
+        if (cached != null && cachedGoldTrackLength == trackLength) {
+            return cached
+        }
+        val startX = trackSidePadding.toFloat()
+        val created =
+            LinearGradient(
+                startX,
+                0f,
+                startX + trackLength,
+                0f,
+                GOLD_GRADIENT_COLORS,
+                GOLD_GRADIENT_POSITIONS,
+                Shader.TileMode.CLAMP,
+            )
+        cachedGoldShader = created
+        cachedGoldTrackLength = trackLength
+        return created
+    }
+
     private fun applyRampEasing(fraction: Float): Float {
         val clamped = fraction.coerceIn(0f, 1f)
         return clamped * clamped * (3f - 2f * clamped)
@@ -816,5 +852,16 @@ constructor(
         const val MIN_PHASE_FRACTION = 0.0001f
         const val EPSILON = 0.0001f
         const val WAVE_SMOOTHNESS = 0.48f
+
+        // TachiPi --gold gradient stops (design-language.md SS2.2).
+        val GOLD_GRADIENT_COLORS =
+            intArrayOf(
+                0xFFF9E79F.toInt(),
+                0xFFF1D27A.toInt(),
+                0xFFD4AF37.toInt(),
+                0xFFB8860B.toInt(),
+                0xFFF3D67B.toInt(),
+            )
+        val GOLD_GRADIENT_POSITIONS = floatArrayOf(0f, 0.3f, 0.55f, 0.78f, 1f)
     }
 }

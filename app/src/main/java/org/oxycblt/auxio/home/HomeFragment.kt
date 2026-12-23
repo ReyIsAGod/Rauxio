@@ -20,6 +20,12 @@ package org.oxycblt.auxio.home
 
 import android.annotation.SuppressLint
 import android.os.Bundle
+import org.oxycblt.auxio.discover.DiscoverViewModel
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import androidx.core.content.ContextCompat
+import androidx.appcompat.app.AlertDialog
+import android.content.pm.PackageManager
+import android.Manifest
 import android.view.LayoutInflater
 import android.view.MenuItem
 import androidx.activity.result.ActivityResultLauncher
@@ -42,6 +48,7 @@ import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.FragmentHomeBinding
 import org.oxycblt.auxio.detail.DetailViewModel
 import org.oxycblt.auxio.detail.Show
+import org.oxycblt.auxio.discover.DiscoverFragment
 import org.oxycblt.auxio.home.list.AlbumListFragment
 import org.oxycblt.auxio.home.list.ArtistListFragment
 import org.oxycblt.auxio.home.list.GenreListFragment
@@ -84,6 +91,9 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
     override val musicModel: MusicViewModel by activityViewModels()
     override val playbackModel: PlaybackViewModel by activityViewModels()
     private val homeModel: HomeViewModel by activityViewModels()
+    private val discoverModel: DiscoverViewModel by activityViewModels()
+    private var micPermissionLauncher: ActivityResultLauncher<String>? = null
+    private var listeningDialog: AlertDialog? = null
     private val detailModel: DetailViewModel by activityViewModels()
     private var storagePermissionLauncher: ActivityResultLauncher<String>? = null
     private var getContentLauncher: ActivityResultLauncher<String>? = null
@@ -123,6 +133,12 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
                 musicModel.importPlaylist(uri, pendingImportTarget)
             }
 
+        micPermissionLauncher =
+            registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                if (granted) listen()
+                else requireContext().showToast(R.string.err_recognize_permission)
+            }
+
         // --- UI SETUP ---
 
         binding.homeAppbar.addOnOffsetChangedListener(
@@ -154,7 +170,7 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
             // limit to the maximum amount possible. This will prevent the tab ripple from
             // bugging out due to dynamically inflating each fragment, at the cost of slower
             // debug UI performance.
-            offscreenPageLimit = Tab.MAX_SEQUENCE_IDX + 1
+            offscreenPageLimit = Tab.MAX_SEQUENCE_IDX + 2
 
             dampen()
         }
@@ -167,6 +183,9 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
         collect(homeModel.recreateTabs.flow, ::handleRecreate)
         collect(homeModel.chooseMusicLocations.flow, ::handleChooseFolders)
         collectImmediately(homeModel.currentTabType, ::updateCurrentTab)
+        collectImmediately(homeModel.isDiscover, ::updateDiscover)
+        collectImmediately(discoverModel.listening, ::updateListening)
+        collectImmediately(discoverModel.found, ::showMatches)
         collect(detailModel.toShow.flow, ::handleShow)
         collect(listModel.menu.flow, ::handleMenu)
         collectImmediately(listModel.selected, ::updateSelection)
@@ -179,7 +198,58 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
     override fun onDestroyBinding(binding: FragmentHomeBinding) {
         super.onDestroyBinding(binding)
         storagePermissionLauncher = null
+        micPermissionLauncher = null
+        listeningDialog?.dismiss()
+        listeningDialog = null
         binding.homeNormalToolbar.setOnMenuItemClickListener(null)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Do not keep the microphone open once the user has left.
+        if (!requireActivity().isChangingConfigurations) discoverModel.stopListening()
+    }
+
+    private fun startRecognition() {
+        val context = requireContext()
+        val permission = Manifest.permission.RECORD_AUDIO
+        if (ContextCompat.checkSelfPermission(context, permission) ==
+            PackageManager.PERMISSION_GRANTED) {
+            listen()
+        } else {
+            micPermissionLauncher?.launch(permission)
+        }
+    }
+
+    private fun listen() {
+        // Otherwise the microphone would mostly hear this app.
+        if (playbackModel.isPlaying.value) playbackModel.togglePlaying()
+        discoverModel.player.pause()
+        discoverModel.recognize()
+    }
+
+    private fun updateListening(listening: Boolean) {
+        if (!listening) {
+            listeningDialog?.dismiss()
+            listeningDialog = null
+        } else if (listeningDialog == null) {
+            listeningDialog =
+                MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.lbl_recognize_listening)
+                    .setMessage(R.string.lng_recognize_listening)
+                    .setNegativeButton(R.string.lbl_cancel) { _, _ ->
+                        discoverModel.stopListening()
+                    }
+                    .setOnCancelListener { discoverModel.stopListening() }
+                    .show()
+        }
+    }
+
+    private fun showMatches(found: Boolean) {
+        if (!found) return
+        val pager = requireBinding().homePager
+        pager.currentItem = (pager.adapter?.itemCount ?: 1) - 1
+        discoverModel.consumeFound()
     }
 
     override fun onMenuItemClick(item: MenuItem): Boolean {
@@ -191,7 +261,16 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
             // Handle main actions (Search, Settings, About)
             R.id.action_search -> {
                 L.d("Navigating to search")
-                findNavController().navigateSafe(HomeFragmentDirections.search())
+                if (homeModel.isDiscover.value) {
+                    findNavController().navigateSafe(HomeFragmentDirections.discoverSearch())
+                } else {
+                    val scope = homeModel.currentTabType.value.intCode
+                    findNavController().navigateSafe(HomeFragmentDirections.search(scope))
+                }
+                true
+            }
+            R.id.action_recognize -> {
+                startRecognition()
                 true
             }
             R.id.action_settings -> {
@@ -231,19 +310,11 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
             HomePagerAdapter(homeModel.currentTabTypes, childFragmentManager, viewLifecycleOwner)
 
         val toolbarParams = binding.homeToolbar.layoutParams as AppBarLayout.LayoutParams
-        if (homeModel.currentTabTypes.size == 1) {
-            // A single tab makes the tab layout redundant, hide it and disable the collapsing
-            // behavior.
-            L.d("Single tab shown, disabling TabLayout")
-            binding.homeTabs.isVisible = false
-            binding.homeAppbar.setExpanded(true, false)
-            toolbarParams.scrollFlags = 0
-        } else {
-            binding.homeTabs.isVisible = true
-            toolbarParams.scrollFlags =
-                AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL or
-                    AppBarLayout.LayoutParams.SCROLL_FLAG_ENTER_ALWAYS
-        }
+        // Discover always follows the library tabs, so there are at least two pages.
+        binding.homeTabs.isVisible = true
+        toolbarParams.scrollFlags =
+            AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL or
+                AppBarLayout.LayoutParams.SCROLL_FLAG_ENTER_ALWAYS
 
         // Set up the mapping between the ViewPager and TabLayout.
         TabLayoutMediator(
@@ -268,6 +339,16 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
                 MusicType.GENRES -> R.id.home_genre_recycler
                 MusicType.PLAYLISTS -> R.id.home_playlist_recycler
             }
+    }
+
+    private fun updateDiscover(isDiscover: Boolean) {
+        val binding = requireBinding()
+        binding.homeNormalToolbar.menu.findItem(R.id.action_sort).isVisible = !isDiscover
+        if (isDiscover) {
+            binding.homeAppbar.liftOnScrollTargetViewId = R.id.discover_recycler
+        } else {
+            updateCurrentTab(homeModel.currentTabType.value)
+        }
     }
 
     private fun handleRecreate(recreate: Unit?) {
@@ -480,10 +561,11 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
         fragmentManager: FragmentManager,
         lifecycleOwner: LifecycleOwner,
     ) : FragmentStateAdapter(fragmentManager, lifecycleOwner.lifecycle) {
-        override fun getItemCount() = tabs.size
+        override fun getItemCount() = tabs.size + 1
 
         override fun createFragment(position: Int): Fragment =
-            when (tabs[position]) {
+            when (tabs.getOrNull(position)) {
+                null -> DiscoverFragment()
                 MusicType.SONGS -> SongListFragment()
                 MusicType.ALBUMS -> AlbumListFragment()
                 MusicType.ARTISTS -> ArtistListFragment()

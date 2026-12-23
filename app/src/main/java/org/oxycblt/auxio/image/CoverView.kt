@@ -48,6 +48,7 @@ import coil3.request.ImageRequest
 import coil3.request.target
 import coil3.request.transformations
 import coil3.util.CoilUtils
+import kotlinx.coroutines.CoroutineScope
 import com.google.android.material.R as MR
 import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.shape.RelativeCornerSize
@@ -56,6 +57,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlin.math.min
 import org.oxycblt.auxio.R
+import org.oxycblt.auxio.discover.Artwork
 import org.oxycblt.auxio.image.coil.GalleryCoverCollection
 import org.oxycblt.auxio.image.coil.RoundedRectTransformation
 import org.oxycblt.auxio.image.coil.SmatteringCoverComposition
@@ -344,6 +346,12 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
      *
      * @param song The [Song] to bind to the view.
      */
+    /** Shows artwork that has no local library item, such as a catalog track's. */
+    fun bindArtwork(scope: CoroutineScope, url: String?) {
+        CoilUtils.dispose(image)
+        Artwork.load(scope, image, url)
+    }
+
     fun bind(song: Song) =
         bindImpl(
             { song.cover },

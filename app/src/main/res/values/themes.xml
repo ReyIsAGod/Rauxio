@@ -783,4 +783,55 @@
         <item name="colorSurfaceContainerHigh">@color/grey_surfaceContainerHigh</item>
         <item name="colorSurfaceContainerHighest">@color/grey_surfaceContainerHighest</item>
     </style>
+
+    <style name="Theme.Auxio.Gold" parent="Theme.Auxio.Base">
+        <item name="goldTheme">true</item>
+        <item name="goldTabIndicator">@drawable/gold_tab_indicator</item>
+        <item name="colorPrimary">@color/gold_primary</item>
+        <item name="colorOnPrimary">@color/gold_onPrimary</item>
+        <item name="colorPrimaryContainer">@color/gold_primaryContainer</item>
+        <item name="colorOnPrimaryContainer">@color/gold_onPrimaryContainer</item>
+        <item name="colorSecondary">@color/gold_secondary</item>
+        <item name="colorOnSecondary">@color/gold_onSecondary</item>
+        <item name="colorSecondaryContainer">@color/gold_secondaryContainer</item>
+        <item name="colorOnSecondaryContainer">@color/gold_onSecondaryContainer</item>
+        <item name="colorTertiary">@color/gold_tertiary</item>
+        <item name="colorOnTertiary">@color/gold_onTertiary</item>
+        <item name="colorTertiaryContainer">@color/gold_tertiaryContainer</item>
+        <item name="colorOnTertiaryContainer">@color/gold_onTertiaryContainer</item>
+        <item name="colorError">@color/gold_error</item>
+        <item name="colorOnError">@color/gold_onError</item>
+        <item name="colorErrorContainer">@color/gold_errorContainer</item>
+        <item name="colorOnErrorContainer">@color/gold_onErrorContainer</item>
+        <item name="android:colorBackground">@color/gold_background</item>
+        <item name="colorOnBackground">@color/gold_onBackground</item>
+        <item name="colorSurface">@color/gold_surface</item>
+        <item name="colorOnSurface">@color/gold_onSurface</item>
+        <item name="colorSurfaceVariant">@color/gold_surfaceVariant</item>
+        <item name="colorOnSurfaceVariant">@color/gold_onSurfaceVariant</item>
+        <item name="colorOutline">@color/gold_outline</item>
+        <item name="colorOutlineVariant">@color/gold_outlineVariant</item>
+        <item name="colorSurfaceInverse">@color/gold_inverseSurface</item>
+        <item name="colorOnSurfaceInverse">@color/gold_inverseOnSurface</item>
+        <item name="colorPrimaryInverse">@color/gold_inversePrimary</item>
+        <item name="colorPrimaryFixed">@color/gold_primaryFixed</item>
+        <item name="colorOnPrimaryFixed">@color/gold_onPrimaryFixed</item>
+        <item name="colorPrimaryFixedDim">@color/gold_primaryFixedDim</item>
+        <item name="colorOnPrimaryFixedVariant">@color/gold_onPrimaryFixedVariant</item>
+        <item name="colorSecondaryFixed">@color/gold_secondaryFixed</item>
+        <item name="colorOnSecondaryFixed">@color/gold_onSecondaryFixed</item>
+        <item name="colorSecondaryFixedDim">@color/gold_secondaryFixedDim</item>
+        <item name="colorOnSecondaryFixedVariant">@color/gold_onSecondaryFixedVariant</item>
+        <item name="colorTertiaryFixed">@color/gold_tertiaryFixed</item>
+        <item name="colorOnTertiaryFixed">@color/gold_onTertiaryFixed</item>
+        <item name="colorTertiaryFixedDim">@color/gold_tertiaryFixedDim</item>
+        <item name="colorOnTertiaryFixedVariant">@color/gold_onTertiaryFixedVariant</item>
+        <item name="colorSurfaceDim">@color/gold_surfaceDim</item>
+        <item name="colorSurfaceBright">@color/gold_surfaceBright</item>
+        <item name="colorSurfaceContainerLowest">@color/gold_surfaceContainerLowest</item>
+        <item name="colorSurfaceContainerLow">@color/gold_surfaceContainerLow</item>
+        <item name="colorSurfaceContainer">@color/gold_surfaceContainer</item>
+        <item name="colorSurfaceContainerHigh">@color/gold_surfaceContainerHigh</item>
+        <item name="colorSurfaceContainerHighest">@color/gold_surfaceContainerHighest</item>
+    </style>
 </resources>

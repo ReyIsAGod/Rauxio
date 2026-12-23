@@ -45,6 +45,9 @@ import javax.inject.Inject
 import kotlin.math.max
 import kotlin.math.min
 import org.oxycblt.auxio.databinding.FragmentMainBinding
+import org.oxycblt.auxio.discover.DiscoverBarFragment
+import org.oxycblt.auxio.discover.DiscoverPanelFragment
+import org.oxycblt.auxio.discover.DiscoverViewModel
 import org.oxycblt.auxio.detail.DetailViewModel
 import org.oxycblt.auxio.detail.Show
 import org.oxycblt.auxio.home.HomeViewModel
@@ -54,6 +57,8 @@ import org.oxycblt.auxio.music.IndexingState
 import org.oxycblt.auxio.music.MusicType
 import org.oxycblt.auxio.music.MusicViewModel
 import org.oxycblt.auxio.playback.OpenPanel
+import org.oxycblt.auxio.playback.PlaybackBarFragment
+import org.oxycblt.auxio.playback.PlaybackPanelFragment
 import org.oxycblt.auxio.playback.PlaybackBottomSheetBehavior
 import org.oxycblt.auxio.playback.PlaybackViewModel
 import org.oxycblt.auxio.playback.queue.QueueBottomSheetBehavior
@@ -69,6 +74,7 @@ import org.oxycblt.auxio.util.getAttrColorCompat
 import org.oxycblt.auxio.util.getDimen
 import org.oxycblt.auxio.util.lazyReflectedMethod
 import org.oxycblt.auxio.util.navigateSafe
+import org.oxycblt.auxio.util.showToast
 import org.oxycblt.auxio.util.unlikelyToBeNull
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Song
@@ -87,6 +93,7 @@ class MainFragment :
     private val musicModel: MusicViewModel by activityViewModels()
     private val detailModel: DetailViewModel by activityViewModels()
     private val homeModel: HomeViewModel by activityViewModels()
+    private val discoverModel: DiscoverViewModel by activityViewModels()
     private val listModel: ListViewModel by activityViewModels()
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private var sheetBackCallback: SheetBackPressedCallback? = null
@@ -218,10 +225,22 @@ class MainFragment :
         collectImmediately(detailModel.playlistSections, detailBackCallback::invalidateEnabled)
         collectImmediately(homeModel.showOuter.flow, ::handleShowOuter)
         collectImmediately(homeModel.currentTabType, ::updateCurrentTab)
+        collectImmediately(homeModel.isDiscover) { updateCurrentTab(homeModel.currentTabType.value) }
         collectImmediately(homeModel.songList, homeModel.isFastScrolling, ::updateFab)
         collectImmediately(musicModel.indexingState, ::updateIndexerState)
         collectImmediately(listModel.selected, selectionBackCallback::invalidateEnabled)
         collectImmediately(playbackModel.song, ::updateSong)
+        collectImmediately(discoverModel.player.active, ::updateSource)
+        // Shown from here so that messages appear whichever Discover screen is open.
+        collectImmediately(discoverModel.message) { message ->
+            if (message != null) {
+                requireContext().showToast(message)
+                discoverModel.consumeMessage()
+            }
+        }
+        collectImmediately(playbackModel.isPlaying) { isPlaying ->
+            if (isPlaying) discoverModel.player.yieldToLocal()
+        }
         collectImmediately(playbackModel.openPanel.flow, ::handlePanel)
     }
 
@@ -347,7 +366,7 @@ class MainFragment :
             binding.playbackPanelFragment.alpha = min(playbackInRatio, queuePanelRatio)
             binding.queueFragment.alpha = queueInRatio
 
-            if (playbackModel.song.value != null) {
+            if (playbackModel.song.value != null && !discoverActive) {
                 // Playback sheet intercepts queue sheet touch events, prevent that from
                 // occurring by disabling dragging whenever the queue sheet is expanded.
                 playbackSheetBehavior.isDraggable =
@@ -371,13 +390,13 @@ class MainFragment :
             // Queue sheet (not queue content) should fade out with the playback panel.
             alpha = playbackInRatio
             // Prevent interactions when the queue sheet fully fades out.
-            binding.queueSheet.isInvisible = alpha == 0f
+            binding.queueSheet.isInvisible = alpha == 0f || discoverActive
         }
 
         // Prevent interactions when the queue content fully fades out.
         binding.queueFragment.isInvisible = binding.queueFragment.alpha == 0f
 
-        if (playbackModel.song.value == null) {
+        if (playbackModel.song.value == null && !discoverActive) {
             // Sometimes lingering drags can un-hide the playback sheet even when we intend to
             // hide it, make sure we keep it hidden.
             tryHideAllSheets()
@@ -532,6 +551,7 @@ class MainFragment :
     ) =
         binding.exploreNavHost.findNavController().currentDestination?.id != R.id.home_fragment ||
             sheetRising == true ||
+            homeModel.isDiscover.value ||
             songs.isEmpty() ||
             isFastScrolling
 
@@ -582,11 +602,42 @@ class MainFragment :
     }
 
     private fun updateSong(song: Song?) {
-        if (song != null) {
+        if (song != null || discoverActive) {
             tryShowSheets()
         } else {
             tryHideAllSheets()
         }
+    }
+
+    private val discoverActive: Boolean
+        get() = discoverModel.player.active.value
+
+    /** Points the player sheet at whichever session owns it, keeping the two apart. */
+    private fun updateSource(discover: Boolean) {
+        val bar = childFragmentManager.findFragmentById(R.id.playback_bar_fragment)
+        if ((bar is DiscoverBarFragment) != discover) {
+            childFragmentManager
+                .beginTransaction()
+                .replace(
+                    R.id.playback_bar_fragment,
+                    if (discover) DiscoverBarFragment() else PlaybackBarFragment())
+                .replace(
+                    R.id.playback_panel_fragment,
+                    if (discover) DiscoverPanelFragment() else PlaybackPanelFragment())
+                .commit()
+        }
+        updateSong(playbackModel.song.value)
+        // The queue sheet lists local songs only.
+        val queueBehavior =
+            requireBinding().queueSheet.coordinatorLayoutBehavior as QueueBottomSheetBehavior?
+        queueBehavior?.isDraggable = !discover
+        if (discover) {
+            // An expanded queue may have left the player sheet locked.
+            requireBinding().playbackSheet.coordinatorLayoutBehavior?.let {
+                (it as PlaybackBottomSheetBehavior).isDraggable = true
+            }
+        }
+        if (discover) queueBehavior?.state = BackportBottomSheetBehavior.STATE_COLLAPSED
     }
 
     private fun handlePanel(panel: OpenPanel?) {

@@ -20,6 +20,8 @@ package org.oxycblt.auxio.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
@@ -67,6 +69,14 @@ constructor(
     private var overflowClickListener: OnClickListener? = null
     private val actionButtons = mutableMapOf<Int, RippleFixMaterialButton>()
     @SuppressLint("RestrictedApi") private var menuBuilder = MenuBuilder(context)
+    private var brandGradientListenerAdded = false
+
+    /** Whether the current theme is Gold (see Theme.Auxio.Gold). */
+    private val isGoldTheme: Boolean by lazy {
+        context.obtainStyledAttributes(intArrayOf(R.attr.goldTheme)).use {
+            it.getBoolean(0, false)
+        }
+    }
 
     init {
         inflatingLayout = false
@@ -116,6 +126,7 @@ constructor(
                 ),
             )
         }
+        updateBrandTitleGradient()
 
         val subtitleCentered =
             materialToolbarAttrs.getBoolean(MR.styleable.MaterialToolbar_subtitleCentered, false)
@@ -178,6 +189,7 @@ constructor(
                 text = value
                 isVisible = !text.isNullOrEmpty()
             }
+            updateBrandTitleGradient()
         }
 
     var subtitle: CharSequence?
@@ -334,5 +346,52 @@ constructor(
             }
 
         return if (themeOverlayRes != 0) ContextThemeWrapper(context, themeOverlayRes) else context
+    }
+
+    /**
+     * In the Gold theme, the brand title (the app name, e.g. on the home toolbar) uses the
+     * TachiPi gold gradient clipped to the text (design-language.md SS2.2), like the web brand
+     * wordmark. Other toolbar titles and themes keep the normal text color.
+     */
+    private fun updateBrandTitleGradient() {
+        val titleView = binding.toolbarTitle
+        val isBrandTitle =
+            isGoldTheme && titleView.text.toString() == context.getString(R.string.info_app_name)
+        if (!isBrandTitle) {
+            titleView.paint.shader = null
+            return
+        }
+        if (!brandGradientListenerAdded) {
+            brandGradientListenerAdded = true
+            titleView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                val layout = titleView.layout ?: return@addOnLayoutChangeListener
+                if (layout.lineCount == 0 || titleView.width == 0 || titleView.height == 0) {
+                    return@addOnLayoutChangeListener
+                }
+                titleView.paint.shader =
+                    LinearGradient(
+                        layout.getLineLeft(0),
+                        0f,
+                        layout.getLineRight(0),
+                        titleView.height.toFloat(),
+                        GOLD_GRADIENT_COLORS,
+                        GOLD_GRADIENT_POSITIONS,
+                        Shader.TileMode.CLAMP,
+                    )
+            }
+        }
+    }
+
+    private companion object {
+        // TachiPi --gold gradient stops (design-language.md SS2.2).
+        val GOLD_GRADIENT_COLORS =
+            intArrayOf(
+                0xFFF9E79F.toInt(),
+                0xFFF1D27A.toInt(),
+                0xFFD4AF37.toInt(),
+                0xFFB8860B.toInt(),
+                0xFFF3D67B.toInt(),
+            )
+        val GOLD_GRADIENT_POSITIONS = floatArrayOf(0f, 0.3f, 0.55f, 0.78f, 1f)
     }
 }

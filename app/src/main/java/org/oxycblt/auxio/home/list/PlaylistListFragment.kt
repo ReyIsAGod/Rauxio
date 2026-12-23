@@ -24,9 +24,13 @@ import android.view.ViewGroup
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.fragment.app.activityViewModels
+import androidx.recyclerview.widget.ConcatAdapter
+import androidx.viewpager2.widget.ViewPager2
 import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.FragmentHomeListBinding
 import org.oxycblt.auxio.detail.DetailViewModel
+import org.oxycblt.auxio.discover.DiscoverViewModel
+import org.oxycblt.auxio.discover.SavedPlaylistAdapter
 import org.oxycblt.auxio.home.HomeViewModel
 import org.oxycblt.auxio.list.ListFragment
 import org.oxycblt.auxio.list.ListViewModel
@@ -60,6 +64,15 @@ class PlaylistListFragment :
     override val musicModel: MusicViewModel by activityViewModels()
     override val playbackModel: PlaybackViewModel by activityViewModels()
     private val playlistAdapter = PlaylistAdapter(this)
+    private val discoverModel: DiscoverViewModel by activityViewModels()
+    private val savedAdapter =
+        SavedPlaylistAdapter(
+            onOpen = {
+                discoverModel.openSaved(it)
+                val pager = requireActivity().findViewById<ViewPager2>(R.id.home_pager)
+                pager.currentItem = (pager.adapter?.itemCount ?: 1) - 1
+            },
+            onRemove = { discoverModel.remove(it) })
 
     override fun onCreateBinding(inflater: LayoutInflater) =
         FragmentHomeListBinding.inflate(inflater)
@@ -69,7 +82,7 @@ class PlaylistListFragment :
 
         binding.homeRecycler.apply {
             id = R.id.home_playlist_recycler
-            adapter = playlistAdapter
+            adapter = ConcatAdapter(playlistAdapter, savedAdapter)
             popupProvider = this@PlaylistListFragment
             listener = this@PlaylistListFragment
         }
@@ -87,6 +100,13 @@ class PlaylistListFragment :
             musicModel.indexingState,
             ::updateNoMusicIndicator,
         )
+        collectImmediately(discoverModel.saved) {
+            savedAdapter.submit(it)
+            updateNoMusicIndicator(
+                homeModel.empty.value,
+                homeModel.playlistList.value,
+                musicModel.indexingState.value)
+        }
         collectImmediately(listModel.selected, ::updateSelection)
         collectImmediately(
             playbackModel.song,
@@ -150,8 +170,9 @@ class PlaylistListFragment :
         indexingState: IndexingState?,
     ) {
         val binding = requireBinding()
-        binding.homeRecycler.isInvisible = empty
-        binding.homeNoMusic.isInvisible = !empty && playlists.isNotEmpty()
+        val hasSaved = discoverModel.saved.value.isNotEmpty()
+        binding.homeRecycler.isInvisible = empty && !hasSaved
+        binding.homeNoMusic.isInvisible = hasSaved || (!empty && playlists.isNotEmpty())
         if (!empty && playlists.isEmpty()) {
             binding.homeNoMusicAction.isVisible = true
             binding.homeNoMusicAction.text = getString(R.string.lbl_new_playlist)

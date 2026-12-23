@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gold theme picker swatch: subtle gold gradient circle (TachiPi gold
+     gradient, design-language.md SS2.2) instead of a flat gold tint. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="?attr/colorControlHighlight">
+    <item>
+        <shape android:shape="oval">
+            <gradient
+                android:angle="135"
+                android:centerColor="#D4AF37"
+                android:endColor="#8A6512"
+                android:startColor="#F9E79F"
+                android:type="linear" />
+        </shape>
+    </item>
+</ripple>

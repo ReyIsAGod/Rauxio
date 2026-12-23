@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Checking for and downloading updates from GitHub (Settings > About) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Recognition is optional, so devices without a microphone can still install. -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission
         android:name="android.permission.REQUEST_INSTALL_PACKAGES"
         tools:ignore="RequestInstallPackagesPermission" />
@@ -47,6 +50,16 @@
         <meta-data
                 android:name="androidx.car.app.TintableAttributionIcon"
                 android:resource="@drawable/ic_auxio_24" />
+
+        <service
+            android:name=".discover.DiscoverService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="false" />
+
+        <activity
+            android:name=".discover.spotify.SpotifyLoginActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false" />
 
         <activity
             android:name=".MainActivity"

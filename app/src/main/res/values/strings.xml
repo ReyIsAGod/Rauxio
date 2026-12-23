@@ -469,6 +469,8 @@
     <string name="clr_grey">Grey</string>
     <!-- As in "Dynamic Colors"/Material You theming -->
     <string name="clr_dynamic">Dynamic</string>
+    <!-- Gold theme from the TachiPi design language (black/gold dark ramp) -->
+    <string name="clr_gold">Gold</string>
 
     <!-- Format Namespace | Value formatting/plurals -->
     <eat-comment />
@@ -530,4 +532,42 @@
         <item quantity="one">%d second</item>
         <item quantity="other">%d seconds</item>
     </plurals>
+    <string name="set_online">Online</string>
+    <string name="set_spotify">Spotify account</string>
+    <string name="set_spotify_connect">Tap to sign in</string>
+    <string name="set_spotify_disconnect">Signed in. Tap to disconnect</string>
+    <string name="lng_spotify_connected">Spotify connected</string>
+    <string name="err_spotify_sign_in">Could not sign in to Spotify</string>
+    <string name="lbl_discover">Discover</string>
+    <string name="lbl_discover_connect">Tap to connect your Spotify account</string>
+    <string name="lbl_discover_loading">Loading…</string>
+    <string name="lbl_discover_retry">Something went wrong. Tap to retry</string>
+    <string name="lbl_discover_empty">Nothing found. Tap to see playlists</string>
+    <string name="lbl_discover_back">← Back</string>
+    <string name="lbl_discover_search">Search Spotify</string>
+    <string name="err_discover_stream">Could not play this track</string>
+    <string name="lbl_discover_stop">Stop</string>
+    <string name="lbl_discover_offline">Offline</string>
+    <string name="lbl_discover_online">Needs network</string>
+    <string name="lbl_discover_all_offline">Spotify · all tracks on device</string>
+    <string name="fmt_discover_missing">Spotify · %d not downloaded</string>
+    <string name="lng_discover_saved">Added to Playlists</string>
+    <string name="lbl_discover_source">Discover · Spotify</string>
+    <string name="lbl_discover_your_playlists">Your playlists</string>
+    <string name="err_discover_search">Search failed</string>
+    <string name="desc_discover_options">Options</string>
+    <string name="lbl_discover_like">Like</string>
+    <string name="lbl_discover_unlike">Remove from Liked Songs</string>
+    <string name="lng_discover_liked">Added to Liked Songs</string>
+    <string name="lng_discover_unliked">Removed from Liked Songs</string>
+    <string name="lng_discover_added">Added to playlist</string>
+    <string name="lng_discover_no_playlists">No Spotify playlists you can add to</string>
+    <string name="lbl_recognize">Recognize song</string>
+    <string name="lbl_recognize_listening">Listening…</string>
+    <string name="lng_recognize_listening">Hold your phone near the music. This takes up to 30 seconds.</string>
+    <string name="lbl_recognize_results">Recognition matches</string>
+    <string name="fmt_recognize_match">%1$s · heard in %2$d of %3$d samples</string>
+    <string name="lng_recognize_none">No match found</string>
+    <string name="err_recognize">Recognition failed. Check your connection and try again</string>
+    <string name="err_recognize_permission">Microphone permission is needed to recognize songs</string>
 </resources>

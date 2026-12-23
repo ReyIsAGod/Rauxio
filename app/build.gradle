@@ -144,7 +144,7 @@ dependencies {
     implementation "androidx.room:room-ktx:$room_version"
 
     // Build
-    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:$desugaring_version"
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs_nio:$desugaring_version"
 
     // --- SECOND PARTY ---
 
@@ -156,6 +156,9 @@ dependencies {
     // Exoplayer (Vendored)
     implementation "androidx.media3:media3-exoplayer:1.11.1"
     implementation "androidx.media3:media3-decoder-ffmpeg:1.11.0"
+
+    // Online audio extraction
+    implementation 'com.github.teamnewpipe:NewPipeExtractor:v0.27.2'
 
     // Image loading
     implementation 'io.coil-kt.coil3:coil-core:3.6.3'

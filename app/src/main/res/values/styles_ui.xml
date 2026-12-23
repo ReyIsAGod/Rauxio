@@ -22,10 +22,12 @@
 
     <style name="Widget.Auxio.TabLayout" parent="Widget.Material3.TabLayout">
         <item name="tabTextAppearance">?attr/textAppearanceTitleSmallEmphasized</item>
+        <item name="tabIndicator">?attr/goldTabIndicator</item>
     </style>
 
     <style name="Widget.Auxio.TabLayout.Secondary" parent="Widget.Material3.TabLayout.Secondary">
         <item name="tabTextAppearance">?attr/textAppearanceTitleSmallEmphasized</item>
+        <item name="tabIndicator">?attr/goldTabIndicator</item>
     </style>
 
     <style name="Widget.Auxio.Chip.Filter" parent="Widget.Material3.Chip.Filter">

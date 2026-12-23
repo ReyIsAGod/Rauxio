@@ -45,4 +45,12 @@
 
     </PreferenceCategory>
 
+    <PreferenceCategory app:title="@string/set_online">
+
+        <Preference
+            app:key="@string/set_key_spotify"
+            app:title="@string/set_spotify" />
+
+    </PreferenceCategory>
+
 </PreferenceScreen>

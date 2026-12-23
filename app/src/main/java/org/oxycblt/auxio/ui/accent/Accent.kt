@@ -22,6 +22,12 @@ import android.os.Build
 import org.oxycblt.auxio.R
 import timber.log.Timber as L
 
+/** Index of the Dynamic accent. Dynamic colors require Android 12 (API 31). */
+private const val DYNAMIC_ACCENT_INDEX = 16
+
+/** Index of the Gold accent (TachiPi dark theme), appended last. */
+private const val GOLD_ACCENT_INDEX = 17
+
 private val accentNames =
     intArrayOf(
         R.string.clr_red,
@@ -41,6 +47,7 @@ private val accentNames =
         R.string.clr_brown,
         R.string.clr_grey,
         R.string.clr_dynamic,
+        R.string.clr_gold,
     )
 
 private val accentThemes =
@@ -62,6 +69,7 @@ private val accentThemes =
         R.style.Theme_Auxio_Brown,
         R.style.Theme_Auxio_Grey,
         R.style.Theme_Auxio_App, // Dynamic colors are on the base theme
+        R.style.Theme_Auxio_Gold,
     )
 
 private val accentBlackThemes =
@@ -83,6 +91,8 @@ private val accentBlackThemes =
         R.style.Theme_Auxio_Brown_Black,
         R.style.Theme_Auxio_Grey_Black,
         R.style.Theme_Auxio_Black, // Dynamic colors are on the base theme
+        // Gold is already pure-black based, so it has no separate black theme.
+        R.style.Theme_Auxio_Gold,
     )
 
 private val accentPrimaryColors =
@@ -104,6 +114,8 @@ private val accentPrimaryColors =
         R.color.brown_primary,
         R.color.grey_primary,
         R.color.dynamic_primary,
+        // Unused for Gold: its swatch is a gradient drawable (see AccentAdapter).
+        R.color.gold_tertiary,
     )
 
 /**
@@ -146,30 +158,43 @@ class Accent private constructor(val index: Int) {
          *   valid accents, [index] will be [DEFAULT] instead.
          */
         fun from(index: Int): Accent {
-            if (index !in 0 until MAX) {
+            if (
+                index !in 0 until MAX ||
+                    (index == DYNAMIC_ACCENT_INDEX && Build.VERSION.SDK_INT < Build.VERSION_CODES.S)
+            ) {
                 L.w("Accent is out of bounds [idx: $index]")
                 return Accent(DEFAULT)
             }
             return Accent(index)
         }
 
+        /** The Gold accent (TachiPi dark theme). */
+        val GOLD = Accent(GOLD_ACCENT_INDEX)
+
         /** The default accent. */
         val DEFAULT =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                // Use dynamic coloring on devices that support it.
-                accentThemes.lastIndex
+                // Use dynamic coloring on devices that support it. Gold is
+                // appended after Dynamic, so this cannot be lastIndex anymore.
+                DYNAMIC_ACCENT_INDEX
             } else {
                 // Use blue everywhere else.
                 5
             }
 
-        /** The amount of valid accents. */
-        val MAX =
+        /** The amount of valid accents (valid indices are `0 until MAX`). */
+        val MAX = accentThemes.size
+
+        /**
+         * Accent indices shown in the picker, in display order (Gold last). Dynamic colors require
+         * Android 12, so that accent is hidden below API 31 while every other accent, including
+         * Gold, remains available.
+         */
+        val pickerIndices: IntArray =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                accentThemes.size
+                IntArray(accentThemes.size) { it }
             } else {
-                // Disable the option for a dynamic accent on unsupported devices.
-                accentThemes.size - 1
+                IntArray(accentThemes.size - 1) { if (it < DYNAMIC_ACCENT_INDEX) it else it + 1 }
             }
     }
 }

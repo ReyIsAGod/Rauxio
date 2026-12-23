@@ -136,6 +136,10 @@ constructor(
     /** The [MusicType] of the currently shown [Tab]. */
     val currentTabType: StateFlow<MusicType> = _currentTabType
 
+    private val _isDiscover = MutableStateFlow(false)
+    /** Whether the Discover page, which follows the library tabs, is showing. */
+    val isDiscover: StateFlow<Boolean> = _isDiscover
+
     /**
      * A marker to re-create all library tabs, usually initiated by a settings change. When this
      * flag is true, all tabs (and their respective ViewPager2 fragments) will be re-created from
@@ -247,8 +251,10 @@ constructor(
      * @param pagerPos The new position of the ViewPager2 instance.
      */
     fun synchronizeTabPosition(pagerPos: Int) {
-        L.d("Updating current tab to ${currentTabTypes[pagerPos]}")
-        _currentTabType.value = currentTabTypes[pagerPos]
+        val type = currentTabTypes.getOrNull(pagerPos)
+        L.d("Updating current tab to ${type ?: "Discover"}")
+        _isDiscover.value = type == null
+        if (type != null) _currentTabType.value = type
     }
 
     /**

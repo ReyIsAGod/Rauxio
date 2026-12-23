@@ -13,6 +13,9 @@
             android:id="@+id/search"
             app:destination="@id/search_fragment" />
         <action
+            android:id="@+id/discover_search"
+            app:destination="@id/discover_search_fragment" />
+        <action
             android:id="@+id/sort_songs"
             app:destination="@+id/song_sort_dialog" />
         <action
@@ -147,6 +150,9 @@
         android:name="org.oxycblt.auxio.search.SearchFragment"
         android:label="search_fragment"
         tools:layout="@layout/fragment_search">
+        <argument
+            android:name="scope"
+            app:argType="integer" />
         <action
             android:id="@+id/show_song"
             app:destination="@id/song_detail_dialog" />
@@ -611,4 +617,10 @@
         android:name="org.oxycblt.auxio.music.locations.LocationsDialog"
         android:label="music_locations_dialog"
         tools:layout="@layout/dialog_music_locations" />
+    <fragment
+        android:id="@+id/discover_search_fragment"
+        android:name="org.oxycblt.auxio.discover.DiscoverSearchFragment"
+        android:label="discover_search_fragment"
+        tools:layout="@layout/fragment_search" />
+
 </navigation>

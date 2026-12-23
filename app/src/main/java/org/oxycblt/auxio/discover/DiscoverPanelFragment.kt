@@ -1,0 +1,223 @@
+/*
+ * Copyright (c) 2026 Rauxio Project
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package org.oxycblt.auxio.discover
+
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.MenuItem
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import androidx.core.view.updatePadding
+import androidx.fragment.app.activityViewModels
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.oxycblt.auxio.R
+import org.oxycblt.auxio.databinding.FragmentPlaybackPanelBinding
+import org.oxycblt.auxio.discover.spotify.SpotifyTrack
+import org.oxycblt.auxio.playback.PlaybackViewModel
+import org.oxycblt.auxio.playback.ui.StyledSeekBar
+import org.oxycblt.auxio.ui.ViewBindingFragment
+import org.oxycblt.auxio.util.collectImmediately
+import org.oxycblt.auxio.util.systemBarInsetsCompat
+
+/** The full player, bound to the Discover session. */
+@AndroidEntryPoint
+class DiscoverPanelFragment :
+    ViewBindingFragment<FragmentPlaybackPanelBinding>(), StyledSeekBar.Listener {
+    private val model: DiscoverViewModel by activityViewModels()
+    private val playbackModel: PlaybackViewModel by activityViewModels()
+    private var pageCallback: ViewPager2.OnPageChangeCallback? = null
+    private var likeItem: MenuItem? = null
+    private var likeChecked: String? = null
+
+    override fun onCreateBinding(inflater: LayoutInflater) =
+        FragmentPlaybackPanelBinding.inflate(inflater)
+
+    override fun onBindingCreated(
+        binding: FragmentPlaybackPanelBinding,
+        savedInstanceState: Bundle?,
+    ) {
+        super.onBindingCreated(binding, savedInstanceState)
+        binding.root.setOnApplyWindowInsetsListener { view, insets ->
+            view.updatePadding(bottom = insets.systemBarInsetsCompat.bottom)
+            insets
+        }
+        binding.playbackToolbar.apply {
+            menu.clear()
+            likeItem =
+                menu.add(R.string.lbl_discover_like)
+                    .setIcon(R.drawable.ic_heart_24)
+                    .apply {
+                        setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                        setOnMenuItemClickListener {
+                            model.player.state.value.track
+                                ?.takeIf { it.uri.startsWith("spotify:track:") }
+                                ?.let { model.toggleLike(it.uri) }
+                            true
+                        }
+                    }
+            menu.add(R.string.lbl_queue)
+                .setIcon(R.drawable.ic_song_24)
+                .setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                .setOnMenuItemClickListener {
+                    showQueue()
+                    true
+                }
+            subtitle = getString(R.string.lbl_discover_source)
+            setNavigationOnClickListener { playbackModel.openMain() }
+        }
+        binding.playbackPager.apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            adapter = ArtAdapter(viewLifecycleOwner.lifecycleScope)
+            val callback =
+                object : ViewPager2.OnPageChangeCallback() {
+                    private var dragged = false
+
+                    override fun onPageScrollStateChanged(state: Int) {
+                        if (state == ViewPager2.SCROLL_STATE_DRAGGING) dragged = true
+                        if (state == ViewPager2.SCROLL_STATE_IDLE && dragged) {
+                            dragged = false
+                            model.player.goTo(currentItem)
+                        }
+                    }
+                }
+            pageCallback = callback
+            registerOnPageChangeCallback(callback)
+        }
+        binding.playbackSong.isSelected = true
+        binding.playbackArtist.isSelected = true
+        binding.playbackMore?.setOnClickListener {
+            model.player.state.value.track?.let { TrackMenu.show(this, model, it) }
+        }
+        binding.playbackSeekBar?.listener = this
+        binding.playbackRepeat.setOnClickListener { model.player.toggleRepeat() }
+        binding.playbackSkipPrev.setOnClickListener { model.player.previous() }
+        binding.playbackPlayPause.setOnClickListener { model.player.toggle() }
+        binding.playbackSkipNext.setOnClickListener { model.player.next() }
+        binding.playbackShuffle.setOnClickListener { model.player.toggleShuffled() }
+
+        collectImmediately(model.player.state, ::update)
+        collectImmediately(model.liked) { updateLike() }
+        viewLifecycleOwner.lifecycleScope.launch {
+            while (true) {
+                requireBinding().playbackSeekBar?.positionDs = model.player.positionMs / 100
+                delay(100)
+            }
+        }
+    }
+
+    override fun onDestroyBinding(binding: FragmentPlaybackPanelBinding) {
+        binding.playbackRepeat.clearPendingIcon()
+        pageCallback?.let(binding.playbackPager::unregisterOnPageChangeCallback)
+        pageCallback = null
+        likeItem = null
+        likeChecked = null
+        binding.playbackPager.adapter = null
+    }
+
+    private fun updateLike() {
+        val uri = model.player.state.value.track?.uri
+        val liked = model.liked.value[uri] == true
+        likeItem?.setIcon(if (liked) R.drawable.ic_heart_filled_24 else R.drawable.ic_heart_24)
+        likeItem?.setTitle(
+            if (liked) R.string.lbl_discover_unlike else R.string.lbl_discover_like)
+    }
+
+    private fun showQueue() {
+        val state = model.player.state.value
+        val titles =
+            state.queue.map { "${it.title} · ${it.artists.joinToString()}" }.toTypedArray()
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.lbl_queue)
+            .setSingleChoiceItems(titles, state.index) { dialog, which ->
+                // Ignore a choice made against a queue that has since been replaced.
+                if (model.player.state.value.queue === state.queue) model.player.goTo(which)
+                dialog.dismiss()
+            }
+            .show()
+    }
+
+    override fun onSeekConfirmed(positionDs: Long) {
+        model.player.seekTo(positionDs * 100)
+    }
+
+    private fun update(state: DiscoverPlayback) {
+        val track = state.track ?: return
+        val binding = requireBinding()
+        if (likeChecked != track.uri) {
+            likeChecked = track.uri
+            if (track.uri.startsWith("spotify:track:")) model.checkLiked(track.uri)
+            updateLike()
+        }
+        binding.playbackSong.text = track.title
+        binding.playbackArtist.text =
+            when {
+                state.error != null -> getString(state.error)
+                state.isLoading -> getString(R.string.lbl_discover_loading)
+                else -> track.artists.joinToString()
+            }
+        binding.playbackAlbum?.text = track.album
+        binding.playbackSeekBar?.durationDs = track.durationSecs * 10
+        binding.playbackSeekBar?.setWaveEnabled(state.isPlaying)
+        binding.playbackPlayPause.isChecked = state.isPlaying
+        binding.playbackRepeat.isChecked = state.repeat.name != "NONE"
+        binding.playbackRepeat.setIconResource(state.repeat.icon)
+        binding.playbackShuffle.isChecked = state.shuffled
+        (binding.playbackPager.adapter as ArtAdapter).submit(state.queue)
+        if (binding.playbackPager.currentItem != state.index) {
+            binding.playbackPager.setCurrentItem(state.index, false)
+        }
+    }
+
+    private class ArtAdapter(private val scope: CoroutineScope) :
+        RecyclerView.Adapter<ArtAdapter.Holder>() {
+        class Holder(val image: ImageView) : RecyclerView.ViewHolder(image)
+
+        private var tracks = emptyList<SpotifyTrack>()
+
+        fun submit(new: List<SpotifyTrack>) {
+            if (new === tracks) return
+            tracks = new
+            notifyDataSetChanged()
+        }
+
+        override fun getItemCount() = tracks.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+            val image = ImageView(parent.context)
+            // ViewPager2 requires pages to fill it.
+            image.layoutParams =
+                RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            val padding = parent.resources.getDimensionPixelSize(R.dimen.spacing_medium)
+            image.setPadding(padding, padding, padding, padding)
+            return Holder(image)
+        }
+
+        override fun onBindViewHolder(holder: Holder, position: Int) {
+            Artwork.load(scope, holder.image, tracks[position].artUrl)
+        }
+    }
+}

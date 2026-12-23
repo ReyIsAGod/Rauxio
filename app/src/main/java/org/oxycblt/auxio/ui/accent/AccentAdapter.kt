@@ -19,10 +19,13 @@
 package org.oxycblt.auxio.ui.accent
 
 import android.R as SR
+import android.graphics.drawable.Drawable
 import android.view.ViewGroup
 import androidx.appcompat.widget.TooltipCompat
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.R as MR
+import org.oxycblt.auxio.R
 import org.oxycblt.auxio.databinding.ItemAccentBinding
 import org.oxycblt.auxio.list.ClickableListListener
 import org.oxycblt.auxio.util.getAttrColorCompat
@@ -41,7 +44,7 @@ class AccentAdapter(private val listener: ClickableListListener<Accent>) :
     var selectedAccent: Accent? = null
         private set
 
-    override fun getItemCount() = Accent.MAX
+    override fun getItemCount() = Accent.pickerIndices.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
         AccentViewHolder.from(parent)
@@ -54,7 +57,7 @@ class AccentAdapter(private val listener: ClickableListListener<Accent>) :
         position: Int,
         payloads: MutableList<Any>,
     ) {
-        val item = Accent.from(position)
+        val item = Accent.from(Accent.pickerIndices[position])
         if (payloads.isEmpty()) {
             // Not a re-selection, re-bind with new data.
             holder.bind(item, listener)
@@ -74,9 +77,18 @@ class AccentAdapter(private val listener: ClickableListListener<Accent>) :
         }
 
         // Update ViewHolders for the old selected accent and new selected accent.
-        selectedAccent?.let { old -> notifyItemChanged(old.index, PAYLOAD_SELECTION_CHANGED) }
+        // Notify by picker position, not accent index: they differ when the
+        // hidden Dynamic accent shifts positions on pre-Android 12 devices.
+        selectedAccent?.let { old -> notifySelectionChanged(old) }
         selectedAccent = accent
-        notifyItemChanged(accent.index, PAYLOAD_SELECTION_CHANGED)
+        notifySelectionChanged(accent)
+    }
+
+    private fun notifySelectionChanged(accent: Accent) {
+        val position = Accent.pickerIndices.indexOf(accent.index)
+        if (position >= 0) {
+            notifyItemChanged(position, PAYLOAD_SELECTION_CHANGED)
+        }
     }
 
     private companion object {
@@ -91,6 +103,7 @@ class AccentAdapter(private val listener: ClickableListListener<Accent>) :
  */
 class AccentViewHolder private constructor(private val binding: ItemAccentBinding) :
     RecyclerView.ViewHolder(binding.root) {
+    private var defaultBackground: Drawable? = null
 
     /**
      * Bind new data to this instance.
@@ -105,7 +118,17 @@ class AccentViewHolder private constructor(private val binding: ItemAccentBindin
             // button can be clear.
             contentDescription = context.getString(accent.name)
             TooltipCompat.setTooltipText(this, contentDescription)
-            backgroundTintList = context.getColorCompat(accent.primary)
+            if (defaultBackground == null) {
+                defaultBackground = background
+            }
+            if (accent == Accent.GOLD) {
+                // Gold has no flat accent color; its swatch is the gold gradient.
+                backgroundTintList = null
+                background = ContextCompat.getDrawable(context, R.drawable.gold_swatch)
+            } else {
+                background = defaultBackground
+                backgroundTintList = context.getColorCompat(accent.primary)
+            }
         }
     }
 
