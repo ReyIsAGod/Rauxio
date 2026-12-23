@@ -99,8 +99,8 @@ $ErrorActionPreference = 'Stop'
 Assert-Ok 'Gradle release build'
 $rel = 'app\build\outputs\apk\release'
 $unsigned = "$rel\app-release-unsigned.apk"
-$aligned  = "$rel\Rauxio-$Version-aligned.apk"
-$final    = "$rel\Rauxio-$Version.apk"
+$aligned  = "$rel\Rauxio-v$Version-aligned.apk"
+$final    = "$rel\Rauxio-v$Version.apk"
 & "$bt\zipalign.exe" -p -f 4 $unsigned $aligned
 Assert-Ok 'zipalign'
 & "$bt\apksigner.bat" sign --ks $Keystore --ks-key-alias $alias `
@@ -133,7 +133,7 @@ if (-not $notesPath) {
 
 $compare
 ---
-Android build: Rauxio-$Version.apk attached (signed with the Rauxio release key; if you have a differently-signed Auxio installed, uninstall it first). Built on Windows, so this APK omits the FFmpeg decoder extension - FLAC/ALAC fall back to Android MediaCodec. A full FFmpeg build requires Linux/WSL.
+Android build: Rauxio-v$Version.apk attached (signed with the Rauxio release key; if you have a differently-signed Auxio installed, uninstall it first). Built on Windows, so this APK omits the FFmpeg decoder extension - FLAC/ALAC fall back to Android MediaCodec. A full FFmpeg build requires Linux/WSL.
 "@ | Set-Content -Encoding utf8 $notesPath
     Write-Warning "No -NotesFile given; release notes stub written to $notesPath - edit before publishing next time."
 }
