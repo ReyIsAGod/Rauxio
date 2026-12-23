@@ -107,8 +107,9 @@ Assert-Ok 'zipalign'
     --ks-pass 'env:RAUXIO_KEYSTORE_PASSWORD' --key-pass 'env:RAUXIO_KEYSTORE_PASSWORD' `
     --out $final $aligned
 Assert-Ok 'apksigner sign'
-& "$bt\apksigner.bat" verify --print-certs $final | Select-Object -First 3
+$certOut = & "$bt\apksigner.bat" verify --print-certs $final
 Assert-Ok 'apksigner verify'
+$certOut | Select-Object -First 3
 Remove-Item $aligned -ErrorAction SilentlyContinue
 
 # --- git + GitHub release ------------------------------------------------------
