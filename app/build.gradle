@@ -173,6 +173,11 @@ dependencies {
     ksp "com.google.dagger:dagger-compiler:$hilt_version"
     implementation "com.google.dagger:hilt-android:$hilt_version"
     ksp "com.google.dagger:hilt-android-compiler:$hilt_version"
+    // Hilt 2.60.1 bundles a kotlin-metadata reader that rejects Kotlin 2.4.10's
+    // metadata ("maximum supported version is 2.4.0"); force the matching reader
+    // onto the annotation-processing classpath.
+    annotationProcessor "org.jetbrains.kotlin:kotlin-metadata-jvm:$kotlin_version"
+    ksp "org.jetbrains.kotlin:kotlin-metadata-jvm:$kotlin_version"
 
     // Logging
     implementation 'com.jakewharton.timber:timber:5.0.1'
