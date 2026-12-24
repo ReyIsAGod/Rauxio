@@ -69,7 +69,6 @@
     <string name="lbl_import_playlist">匯入播放清單</string>
     <string name="lbl_path">路徑</string>
     <string name="lbl_path_style">路徑形式</string>
-    <string name="lbl_supporters">協力</string>
     <string name="lng_playlist_imported">已匯入播放清單</string>
     <string name="lng_playlist_exported">已匯出播放清單</string>
     <string name="lbl_path_style_absolute">絕對</string>
@@ -120,7 +119,6 @@
     <string name="lbl_export_playlist">匯出播放清單</string>
     <string name="lbl_empty_playlist">空的播放清單</string>
     <string name="lbl_parent_detail">檢視</string>
-    <string name="lbl_feedback">傳送意見</string>
     <string name="lng_observing">正在檢查媒體變更…</string>
     <string name="set_bar_action">自訂播放工具列動作</string>
     <string name="set_behavior">動作</string>
@@ -131,7 +129,6 @@
     <string name="set_playback">播放</string>
     <string name="set_replay_gain_mode_off">關閉</string>
     <string name="set_replay_gain_mode_track">偏好音軌</string>
-    <string name="lng_supporters_promo">贊助計畫並在此留下您的大名！</string>
     <string name="set_headset_autoplay">耳機自動播放</string>
     <string name="set_intelligent_sorting">智慧排序</string>
     <string name="lng_empty_albums">您的專輯將會顯示在這裡。</string>
@@ -158,7 +155,6 @@
     <string name="set_play_song_from_all">播放所有曲目</string>
     <string name="fmt_lib_song_count">載入歌曲：%d</string>
     <string name="fmt_indexing">正在載入您的媒體… (%1$d / %2$d)</string>
-    <string name="lbl_email">傳送電子郵件</string>
     <string name="lbl_path_style_relative">相對</string>
     <string name="lbl_eps">迷你專輯</string>
     <string name="lbl_ep">迷你專輯</string>
@@ -259,8 +255,6 @@
     <string name="lbl_ok">確定</string>
     <string name="lbl_wiki">線上百科</string>
     <string name="lbl_selection">選取項目</string>
-    <string name="lbl_github">在 GitHub 張貼問題</string>
-    <string name="lbl_donate">贊助</string>
     <string name="set_with_hidden">隱藏項目</string>
     <string name="set_hide_collaborators">隱藏合作夥伴</string>
     <string name="lng_tasker_start">以先前儲存的狀態啟動 Auxio。\n如果沒有可用存檔，將會立即隨機播放所有曲目。\n\n警告：請謹慎使用這項服務，停用後再次啟用可能會導致應用程式崩潰。</string>
@@ -278,8 +272,6 @@
     <string name="lbl_mixtapes">混音帶</string>
     <string name="lbl_mixtape">混音帶</string>
     <string name="lbl_demos">試聽帶</string>
-    <string name="lbl_author">作者</string>
-    <string name="lbl_author_name">由 Alexander Capehart 開發</string>
     <string name="set_play_song_from_artist">播放演出者</string>
     <string name="set_play_song_from_genre">播放類型</string>
     <string name="set_with_hidden_desc">讀取隱藏音訊檔案（例如 .cache）</string>

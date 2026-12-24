@@ -38,7 +38,7 @@
             android:layout_weight="1"
             tools:text="Section 1 • Regular" />
 
-        <org.oxycblt.auxio.ui.RippleFixMaterialButton
+        <com.reyisagod.rauxio.ui.RippleFixMaterialButton
             android:id="@+id/header_drag"
             style="@style/Widget.Auxio.Button.Icon.Small"
             android:layout_width="wrap_content"
@@ -47,7 +47,7 @@
             android:contentDescription="@string/lbl_move_section"
             app:icon="@drawable/ic_handle_24" />
 
-        <org.oxycblt.auxio.ui.RippleFixMaterialButton
+        <com.reyisagod.rauxio.ui.RippleFixMaterialButton
             android:id="@+id/header_shuffle"
             style="@style/Widget.Auxio.Button.Icon.Small"
             android:layout_width="wrap_content"

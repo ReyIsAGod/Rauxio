@@ -6,7 +6,7 @@
 
     <fragment
         android:id="@+id/home_fragment"
-        android:name="org.oxycblt.auxio.home.HomeFragment"
+        android:name="com.reyisagod.rauxio.home.HomeFragment"
         android:label="home_fragment"
         tools:layout="@layout/fragment_home">
         <action
@@ -97,7 +97,7 @@
 
     <dialog
         android:id="@+id/error_details_dialog"
-        android:name="org.oxycblt.auxio.home.ErrorDetailsDialog"
+        android:name="com.reyisagod.rauxio.home.ErrorDetailsDialog"
         android:label="error_details_dialog"
         tools:layout="@layout/dialog_error_details">
         <argument
@@ -107,47 +107,47 @@
 
     <dialog
         android:id="@+id/song_sort_dialog"
-        android:name="org.oxycblt.auxio.home.sort.SongSortDialog"
+        android:name="com.reyisagod.rauxio.home.sort.SongSortDialog"
         android:label="song_sort_dialog"
         tools:layout="@layout/dialog_sort" />
 
     <dialog
         android:id="@+id/album_sort_dialog"
-        android:name="org.oxycblt.auxio.home.sort.AlbumSortDialog"
+        android:name="com.reyisagod.rauxio.home.sort.AlbumSortDialog"
         android:label="album_sort_dialog"
         tools:layout="@layout/dialog_sort" />
 
     <dialog
         android:id="@+id/artist_sort_dialog"
-        android:name="org.oxycblt.auxio.home.sort.ArtistSortDialog"
+        android:name="com.reyisagod.rauxio.home.sort.ArtistSortDialog"
         android:label="artist_sort_dialog"
         tools:layout="@layout/dialog_sort" />
 
     <dialog
         android:id="@+id/genre_sort_dialog"
-        android:name="org.oxycblt.auxio.home.sort.GenreSortDialog"
+        android:name="com.reyisagod.rauxio.home.sort.GenreSortDialog"
         android:label="genre_sort_dialog"
         tools:layout="@layout/dialog_sort" />
 
     <dialog
         android:id="@+id/playlist_sort_dialog"
-        android:name="org.oxycblt.auxio.home.sort.PlaylistSortDialog"
+        android:name="com.reyisagod.rauxio.home.sort.PlaylistSortDialog"
         android:label="playlist_sort_dialog"
         tools:layout="@layout/dialog_sort" />
 
     <dialog
         android:id="@+id/song_detail_dialog"
-        android:name="org.oxycblt.auxio.detail.SongDetailDialog"
+        android:name="com.reyisagod.rauxio.detail.SongDetailDialog"
         android:label="song_detail_dialog"
         tools:layout="@layout/dialog_song_detail">
         <argument
             android:name="songUid"
-            app:argType="org.oxycblt.musikr.Music$UID" />
+            app:argType="com.reyisagod.rauxio.musikr.Music$UID" />
     </dialog>
 
     <fragment
         android:id="@+id/search_fragment"
-        android:name="org.oxycblt.auxio.search.SearchFragment"
+        android:name="com.reyisagod.rauxio.search.SearchFragment"
         android:label="search_fragment"
         tools:layout="@layout/fragment_search">
         <argument
@@ -211,12 +211,12 @@
 
     <fragment
         android:id="@+id/album_detail_fragment"
-        android:name="org.oxycblt.auxio.detail.AlbumDetailFragment"
+        android:name="com.reyisagod.rauxio.detail.AlbumDetailFragment"
         android:label="album_detail_fragment"
         tools:layout="@layout/fragment_detail">
         <argument
             android:name="albumUid"
-            app:argType="org.oxycblt.musikr.Music$UID" />
+            app:argType="com.reyisagod.rauxio.musikr.Music$UID" />
         <action
             android:id="@+id/sort"
             app:destination="@+id/album_song_sort_dialog" />
@@ -254,18 +254,18 @@
 
     <dialog
         android:id="@+id/album_song_sort_dialog"
-        android:name="org.oxycblt.auxio.detail.sort.AlbumSongSortDialog"
+        android:name="com.reyisagod.rauxio.detail.sort.AlbumSongSortDialog"
         android:label="album_song_sort_dialog"
         tools:layout="@layout/dialog_sort" />
 
     <fragment
         android:id="@+id/artist_detail_fragment"
-        android:name="org.oxycblt.auxio.detail.ArtistDetailFragment"
+        android:name="com.reyisagod.rauxio.detail.ArtistDetailFragment"
         android:label="artist_detail_fragment"
         tools:layout="@layout/fragment_detail">
         <argument
             android:name="artistUid"
-            app:argType="org.oxycblt.musikr.Music$UID" />
+            app:argType="com.reyisagod.rauxio.musikr.Music$UID" />
         <action
             android:id="@+id/sort"
             app:destination="@+id/artist_song_sort_dialog" />
@@ -303,18 +303,18 @@
 
     <dialog
         android:id="@+id/artist_song_sort_dialog"
-        android:name="org.oxycblt.auxio.detail.sort.ArtistSongSortDialog"
+        android:name="com.reyisagod.rauxio.detail.sort.ArtistSongSortDialog"
         android:label="artist_song_sort_dialog"
         tools:layout="@layout/dialog_sort" />
 
     <fragment
         android:id="@+id/genre_detail_fragment"
-        android:name="org.oxycblt.auxio.detail.GenreDetailFragment"
+        android:name="com.reyisagod.rauxio.detail.GenreDetailFragment"
         android:label="genre_detail_fragment"
         tools:layout="@layout/fragment_detail">
         <argument
             android:name="genreUid"
-            app:argType="org.oxycblt.musikr.Music$UID" />
+            app:argType="com.reyisagod.rauxio.musikr.Music$UID" />
         <action
             android:id="@+id/sort"
             app:destination="@+id/genre_song_sort_dialog" />
@@ -352,18 +352,18 @@
 
     <dialog
         android:id="@+id/genre_song_sort_dialog"
-        android:name="org.oxycblt.auxio.detail.sort.GenreSongSortDialog"
+        android:name="com.reyisagod.rauxio.detail.sort.GenreSongSortDialog"
         android:label="genre_song_sort_dialog"
         tools:layout="@layout/dialog_sort" />
 
     <fragment
         android:id="@+id/playlist_detail_fragment"
-        android:name="org.oxycblt.auxio.detail.PlaylistDetailFragment"
+        android:name="com.reyisagod.rauxio.detail.PlaylistDetailFragment"
         android:label="playlist_detail_fragment"
         tools:layout="@layout/fragment_detail">
         <argument
             android:name="playlistUid"
-            app:argType="org.oxycblt.musikr.Music$UID" />
+            app:argType="com.reyisagod.rauxio.musikr.Music$UID" />
         <action
             android:id="@+id/sort"
             app:destination="@+id/playlist_song_sort_dialog" />
@@ -416,25 +416,25 @@
 
     <dialog
         android:id="@+id/add_song_to_playlist_dialog"
-        android:name="org.oxycblt.auxio.detail.decision.AddSongToPlaylistDialog"
+        android:name="com.reyisagod.rauxio.detail.decision.AddSongToPlaylistDialog"
         android:label="add_song_to_playlist_dialog"
         tools:layout="@layout/dialog_music_choices">
         <argument
             android:name="playlistUid"
-            app:argType="org.oxycblt.musikr.Music$UID" />
+            app:argType="com.reyisagod.rauxio.musikr.Music$UID" />
     </dialog>
 
     <dialog
         android:id="@+id/playlist_section_picker_dialog"
-        android:name="org.oxycblt.auxio.detail.decision.PlaylistSectionPickerDialog"
+        android:name="com.reyisagod.rauxio.detail.decision.PlaylistSectionPickerDialog"
         android:label="playlist_section_picker_dialog"
         tools:layout="@layout/dialog_music_choices">
         <argument
             android:name="playlistUid"
-            app:argType="org.oxycblt.musikr.Music$UID" />
+            app:argType="com.reyisagod.rauxio.musikr.Music$UID" />
         <argument
             android:name="songUid"
-            app:argType="org.oxycblt.musikr.Music$UID" />
+            app:argType="com.reyisagod.rauxio.musikr.Music$UID" />
         <argument
             android:name="fromSectionIndex"
             app:argType="integer" />
@@ -448,75 +448,75 @@
 
     <dialog
         android:id="@+id/playlist_song_sort_dialog"
-        android:name="org.oxycblt.auxio.detail.sort.PlaylistSongSortDialog"
+        android:name="com.reyisagod.rauxio.detail.sort.PlaylistSongSortDialog"
         android:label="playlist_song_sort_dialog"
         tools:layout="@layout/dialog_sort" />
 
     <dialog
         android:id="@+id/new_playlist_dialog"
-        android:name="org.oxycblt.auxio.music.decision.NewPlaylistDialog"
+        android:name="com.reyisagod.rauxio.music.decision.NewPlaylistDialog"
         android:label="new_playlist_dialog"
         tools:layout="@layout/dialog_playlist_name">
         <argument
             android:name="songUids"
-            app:argType="org.oxycblt.musikr.Music$UID[]" />
+            app:argType="com.reyisagod.rauxio.musikr.Music$UID[]" />
         <argument
             android:name="template"
             app:argType="string"
             app:nullable="true" />
         <argument
             android:name="reason"
-            app:argType="org.oxycblt.auxio.music.PlaylistDecision$New$Reason" />
+            app:argType="com.reyisagod.rauxio.music.PlaylistDecision$New$Reason" />
     </dialog>
 
     <dialog
         android:id="@+id/rename_playlist_dialog"
-        android:name="org.oxycblt.auxio.music.decision.RenamePlaylistDialog"
+        android:name="com.reyisagod.rauxio.music.decision.RenamePlaylistDialog"
         android:label="rename_playlist_dialog"
         tools:layout="@layout/dialog_playlist_name">
         <argument
             android:name="playlistUid"
-            app:argType="org.oxycblt.musikr.Music$UID" />
+            app:argType="com.reyisagod.rauxio.musikr.Music$UID" />
         <argument
             android:name="template"
             app:argType="string"
             app:nullable="true" />
         <argument
             android:name="applySongUids"
-            app:argType="org.oxycblt.musikr.Music$UID[]" />
+            app:argType="com.reyisagod.rauxio.musikr.Music$UID[]" />
         <argument
             android:name="reason"
-            app:argType="org.oxycblt.auxio.music.PlaylistDecision$Rename$Reason" />
+            app:argType="com.reyisagod.rauxio.music.PlaylistDecision$Rename$Reason" />
     </dialog>
 
     <dialog
         android:id="@+id/export_playlist_dialog"
-        android:name="org.oxycblt.auxio.music.decision.ExportPlaylistDialog"
+        android:name="com.reyisagod.rauxio.music.decision.ExportPlaylistDialog"
         android:label="rename_playlist_dialog"
         tools:layout="@layout/dialog_playlist_name">
         <argument
             android:name="playlistUid"
-            app:argType="org.oxycblt.musikr.Music$UID" />
+            app:argType="com.reyisagod.rauxio.musikr.Music$UID" />
     </dialog>
 
     <dialog
         android:id="@+id/delete_playlist_dialog"
-        android:name="org.oxycblt.auxio.music.decision.DeletePlaylistDialog"
+        android:name="com.reyisagod.rauxio.music.decision.DeletePlaylistDialog"
         android:label="delete_playlist_dialog"
         tools:layout="@layout/dialog_playlist_name">
         <argument
             android:name="playlistUid"
-            app:argType="org.oxycblt.musikr.Music$UID" />
+            app:argType="com.reyisagod.rauxio.musikr.Music$UID" />
     </dialog>
 
     <dialog
         android:id="@+id/add_to_playlist_dialog"
-        android:name="org.oxycblt.auxio.music.decision.AddToPlaylistDialog"
+        android:name="com.reyisagod.rauxio.music.decision.AddToPlaylistDialog"
         android:label="new_playlist_dialog"
         tools:layout="@layout/dialog_playlist_name">
         <argument
             android:name="songUids"
-            app:argType="org.oxycblt.musikr.Music$UID[]" />
+            app:argType="com.reyisagod.rauxio.musikr.Music$UID[]" />
         <action
             android:id="@+id/new_playlist"
             app:destination="@id/new_playlist_dialog" />
@@ -524,103 +524,109 @@
 
     <dialog
         android:id="@+id/show_artist_choices_dialog"
-        android:name="org.oxycblt.auxio.detail.decision.ShowArtistDialog"
+        android:name="com.reyisagod.rauxio.detail.decision.ShowArtistDialog"
         android:label="show_artist_choices_dialog"
         tools:layout="@layout/dialog_music_choices">
         <argument
             android:name="itemUid"
-            app:argType="org.oxycblt.musikr.Music$UID" />
+            app:argType="com.reyisagod.rauxio.musikr.Music$UID" />
     </dialog>
 
     <dialog
         android:id="@+id/play_from_artist_dialog"
-        android:name="org.oxycblt.auxio.playback.decision.PlayFromArtistDialog"
+        android:name="com.reyisagod.rauxio.playback.decision.PlayFromArtistDialog"
         android:label="play_from_artist_dialog"
         tools:layout="@layout/dialog_music_choices">
         <argument
             android:name="songUid"
-            app:argType="org.oxycblt.musikr.Music$UID" />
+            app:argType="com.reyisagod.rauxio.musikr.Music$UID" />
     </dialog>
 
     <dialog
         android:id="@+id/play_from_genre_dialog"
-        android:name="org.oxycblt.auxio.playback.decision.PlayFromGenreDialog"
+        android:name="com.reyisagod.rauxio.playback.decision.PlayFromGenreDialog"
         android:label="play_from_genre_dialog"
         tools:layout="@layout/dialog_music_choices">
         <argument
             android:name="songUid"
-            app:argType="org.oxycblt.musikr.Music$UID" />
+            app:argType="com.reyisagod.rauxio.musikr.Music$UID" />
     </dialog>
 
     <dialog
         android:id="@+id/song_menu_dialog"
-        android:name="org.oxycblt.auxio.list.menu.SongMenuDialogFragment"
+        android:name="com.reyisagod.rauxio.list.menu.SongMenuDialogFragment"
         android:label="song_menu_dialog"
         tools:layout="@layout/dialog_menu">
         <argument
             android:name="parcel"
-            app:argType="org.oxycblt.auxio.list.menu.Menu$ForSong$Parcel" />
+            app:argType="com.reyisagod.rauxio.list.menu.Menu$ForSong$Parcel" />
     </dialog>
 
     <dialog
         android:id="@+id/album_menu_dialog"
-        android:name="org.oxycblt.auxio.list.menu.AlbumMenuDialogFragment"
+        android:name="com.reyisagod.rauxio.list.menu.AlbumMenuDialogFragment"
         android:label="album_menu_dialog"
         tools:layout="@layout/dialog_menu">
         <argument
             android:name="parcel"
-            app:argType="org.oxycblt.auxio.list.menu.Menu$ForAlbum$Parcel" />
+            app:argType="com.reyisagod.rauxio.list.menu.Menu$ForAlbum$Parcel" />
     </dialog>
 
     <dialog
         android:id="@+id/artist_menu_dialog"
-        android:name="org.oxycblt.auxio.list.menu.ArtistMenuDialogFragment"
+        android:name="com.reyisagod.rauxio.list.menu.ArtistMenuDialogFragment"
         android:label="artist_menu_dialog"
         tools:layout="@layout/dialog_menu">
         <argument
             android:name="parcel"
-            app:argType="org.oxycblt.auxio.list.menu.Menu$ForArtist$Parcel" />
+            app:argType="com.reyisagod.rauxio.list.menu.Menu$ForArtist$Parcel" />
     </dialog>
 
     <dialog
         android:id="@+id/genre_menu_dialog"
-        android:name="org.oxycblt.auxio.list.menu.GenreMenuDialogFragment"
+        android:name="com.reyisagod.rauxio.list.menu.GenreMenuDialogFragment"
         android:label="genre_menu_dialog"
         tools:layout="@layout/dialog_menu">
         <argument
             android:name="parcel"
-            app:argType="org.oxycblt.auxio.list.menu.Menu$ForGenre$Parcel" />
+            app:argType="com.reyisagod.rauxio.list.menu.Menu$ForGenre$Parcel" />
     </dialog>
 
     <dialog
         android:id="@+id/playlist_menu_dialog"
-        android:name="org.oxycblt.auxio.list.menu.PlaylistMenuDialogFragment"
+        android:name="com.reyisagod.rauxio.list.menu.PlaylistMenuDialogFragment"
         android:label="playlist_menu_dialog"
         tools:layout="@layout/dialog_menu">
         <argument
             android:name="parcel"
-            app:argType="org.oxycblt.auxio.list.menu.Menu$ForPlaylist$Parcel" />
+            app:argType="com.reyisagod.rauxio.list.menu.Menu$ForPlaylist$Parcel" />
     </dialog>
 
     <dialog
         android:id="@+id/selection_menu_dialog"
-        android:name="org.oxycblt.auxio.list.menu.SelectionMenuDialogFragment"
+        android:name="com.reyisagod.rauxio.list.menu.SelectionMenuDialogFragment"
         android:label="selection_menu_dialog"
         tools:layout="@layout/dialog_menu">
         <argument
             android:name="parcel"
-            app:argType="org.oxycblt.auxio.list.menu.Menu$ForSelection$Parcel" />
+            app:argType="com.reyisagod.rauxio.list.menu.Menu$ForSelection$Parcel" />
     </dialog>
 
     <dialog
         android:id="@+id/music_locations_dialog"
-        android:name="org.oxycblt.auxio.music.locations.LocationsDialog"
+        android:name="com.reyisagod.rauxio.music.locations.LocationsDialog"
         android:label="music_locations_dialog"
         tools:layout="@layout/dialog_music_locations" />
     <fragment
         android:id="@+id/discover_search_fragment"
-        android:name="org.oxycblt.auxio.discover.DiscoverSearchFragment"
+        android:name="com.reyisagod.rauxio.discover.DiscoverSearchFragment"
         android:label="discover_search_fragment"
         tools:layout="@layout/fragment_search" />
+
+    <fragment
+        android:id="@+id/discover_detail_fragment"
+        android:name="com.reyisagod.rauxio.discover.DiscoverDetailFragment"
+        android:label="discover_detail_fragment"
+        tools:layout="@layout/fragment_detail" />
 
 </navigation>

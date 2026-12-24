@@ -46,14 +46,14 @@ import com.google.android.material.motion.MotionUtils
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-import org.oxycblt.auxio.R
+import com.reyisagod.rauxio.R
+import com.reyisagod.rauxio.util.GoldGradient
 import timber.log.Timber
 
 /**
  * Slider with active-track wave rendering that ports MDC LinearProgressIndicator's wavy draw
  * behavior.
  *
- * @author Codex, Alexander Capehart (OxygenCobalt) (Clean Up/Rewrite/Cognitive Ownership)
  */
 class WavySlider
 @JvmOverloads
@@ -172,6 +172,19 @@ constructor(
                     )
             }
         updateActiveTrackSuppression()
+
+        // In the Gold theme the thumb (the rectangular block ahead of the wave) is also
+        // filled with the gold gradient, matching the wavy active track.
+        if (isGoldTheme) {
+            setThumbTintList(ColorStateList.valueOf(Color.WHITE))
+            setCustomThumbDrawable(
+                GoldGradient.drawable(
+                    cornerRadius = thumbHeight / 2f,
+                    intrinsicWidth = thumbWidth,
+                    intrinsicHeight = thumbHeight,
+                ),
+            )
+        }
 
         // Easier logic this way (even if a bit non-standard)
         // The funky tangent stuff was just not my thing

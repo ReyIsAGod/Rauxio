@@ -108,7 +108,6 @@
     <string name="lbl_album_details">アルバムに移動</string>
     <string name="lbl_props">曲のプロパティ</string>
     <string name="lng_queue_added">再生待ちに追加</string>
-    <string name="lbl_author_name">開発者 アレクサンダー・ケイプハート (Alexander Capehart)</string>
     <string name="desc_artist_image">%s のアーティスト画像</string>
     <string name="lbl_compilations">オムニバス</string>
     <string name="lbl_compilation">オムニバス</string>
@@ -257,8 +256,6 @@
     <string name="set_square_covers">フォーススクエアのアルバムカバー</string>
     <string name="set_square_covers_desc">すべてのアルバム カバーを 1:1 のアスペクト比にトリミングします</string>
     <string name="lbl_windows_paths">Windows互換パスを使用する</string>
-    <string name="lbl_donate">寄付</string>
-    <string name="lbl_supporters">サポーター</string>
     <string name="lbl_demo">デモ</string>
     <string name="lbl_demos">デモ</string>
     <string name="def_album_count">アルバムがありません</string>
@@ -271,11 +268,8 @@
     <string name="lbl_import">インポート</string>
     <string name="lbl_export">エクスポート</string>
     <string name="lbl_export_playlist">プレイリストをエクスポート</string>
-    <string name="lbl_feedback">フィードバック</string>
-    <string name="lbl_email">メールを送信</string>
     <string name="lng_playlist_imported">プレイリストをインポートしました</string>
     <string name="lng_playlist_exported">プレイリストをエクスポートしました</string>
-    <string name="lng_supporters_promo">プロジェクトに寄付して、ここにあなたの名前を追加します！</string>
     <string name="set_replay_gain_mode_off">オフ</string>
     <string name="err_import_failed">このファイルからプレイリストをインポートできません</string>
     <string name="err_export_failed">このファイルにプレイリストをエクスポートできません</string>
@@ -291,13 +285,11 @@
     <string name="lng_empty_artists">あなたのアーティストはここに表示されます</string>
     <string name="lng_empty_genres">あなたのジャンルはここに表示されます</string>
     <string name="lbl_selection">選択</string>
-    <string name="lbl_author">著者</string>
     <string name="lbl_empty_playlist">空のブレイリスト</string>
     <string name="desc_selection_image">画像の選択</string>
     <string name="lbl_imported_playlist">インポートされたプレイリスト</string>
     <string name="lbl_replaygain_album">ReplayGainアルバム調整</string>
     <string name="lbl_replaygain_track">ReplayGainトラック調整</string>
-    <string name="lbl_github">GitHubで問題を報告する</string>
     <string name="lng_empty_playlists">プレイリストはここに表示されます</string>
     <string name="set_with_hidden">非表示のファイルを含む</string>
     <string name="set_with_hidden_desc">非表示のオーディオファイルを含める（例：.cache）</string>

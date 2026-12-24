@@ -23,7 +23,6 @@
     <string name="lbl_version">Versão</string>
     <string name="lbl_code">Código-fonte</string>
     <string name="lbl_licenses">Licenças</string>
-    <string name="lbl_author_name">Desenvolvido por Alexander Capehart</string>
     <string name="set_root_title">Configurações</string>
     <string name="set_ui">Visualização e aparência</string>
     <string name="set_theme">Tema</string>
@@ -267,10 +266,6 @@
     <string name="err_import_failed">Não foi possível importar uma playlist deste arquivo</string>
     <string name="err_export_failed">Não foi possível exportar a playlist para este arquivo</string>
     <string name="lbl_demos">Demos</string>
-    <string name="lbl_author">Autor</string>
-    <string name="lbl_donate">Doar</string>
-    <string name="lbl_supporters">Apoiadores</string>
-    <string name="lng_supporters_promo">Doe para o projeto para ter o seu nome adicionado aqui!</string>
     <string name="set_remember_pause">Lembrar pausa</string>
     <string name="set_remember_pause_desc">Manter reproduzindo/pausado ao pular ou editar a fila</string>
     <string name="lbl_empty_playlist">Playlist vazia</string>
@@ -301,13 +296,10 @@
     <string name="lbl_start_playback">Iniciar a reprodução</string>
     <string name="lng_tasker_start">Inicia o Auxio usando o estado salvo anteriormente. Se nenhum estado salvo estiver disponível, todas as músicas serão reproduzidas aleatoriamente. \n \nAVISO: Tenha cuidado ao controlar este serviço. Se você fechá-lo e então tentar usá-lo novamente, a execução do aplicativo pode ser interrompida.</string>
     <string name="lbl_more">Mais</string>
-    <string name="lbl_email">Envie um e-mail</string>
-    <string name="lbl_github">Crie uma issue no GitHub</string>
     <string name="cnt_mp4">MPEG-4 contendo %s</string>
     <string name="cdc_alac">Apple Lossless Audio Codec (ALAC)</string>
     <string name="cdc_unknown">Desconhecido</string>
     <string name="def_album">Álbum desconhecido</string>
-    <string name="lbl_feedback">Enviar feedback</string>
     <string name="lng_empty_songs">As suas músicas aparecerão aqui.</string>
     <string name="lng_empty_albums">Os seus álbuns aparecerão aqui.</string>
     <string name="lng_empty_artists">Os seus artistas aparecerão aqui.</string>

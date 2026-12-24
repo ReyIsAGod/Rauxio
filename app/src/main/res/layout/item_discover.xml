@@ -26,14 +26,4 @@
 
     </LinearLayout>
 
-    <ImageButton
-        android:id="@+id/discover_options"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:layout_marginEnd="@dimen/spacing_small"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:src="@drawable/ic_more_24"
-        android:contentDescription="@string/desc_discover_options"
-        android:visibility="gone" />
-
 </LinearLayout>

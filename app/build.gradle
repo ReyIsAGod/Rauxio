@@ -12,12 +12,12 @@ android {
     // Auxio implicitly depends on the native modules, explicitly specify it
     // here so the libraries are still stripped.
     ndkVersion ndk_version
-    namespace "org.oxycblt.auxio"
+    namespace "com.reyisagod.rauxio"
 
     defaultConfig {
         applicationId namespace
-        versionName "1.0.3"
-        versionCode 78
+        versionName "2.0"
+        versionCode 79
 
         minSdk min_sdk
         // randomly flickers between deprecated and required depending on what mood my gradle is in
@@ -159,6 +159,9 @@ dependencies {
 
     // Online audio extraction
     implementation 'com.github.teamnewpipe:NewPipeExtractor:v0.27.2'
+
+    // Transcoding downloaded audio to MP3 (libmp3lame) for the local library
+    implementation 'com.arthenica:ffmpeg-kit-full-gpl:6.0.LTS'
 
     // Image loading
     implementation 'io.coil-kt.coil3:coil-core:3.6.3'

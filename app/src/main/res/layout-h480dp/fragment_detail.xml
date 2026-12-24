@@ -13,10 +13,10 @@
     android:background="?attr/colorSurface"
     android:transitionGroup="true">
 
-    <org.oxycblt.auxio.ui.CoordinatorAppBarLayout
+    <com.reyisagod.rauxio.ui.CoordinatorAppBarLayout
         android:id="@+id/detail_appbar"
         style="@style/Widget.Auxio.AppBarLayout"
-        app:layout_behavior="org.oxycblt.auxio.detail.ContinuousAppBarLayoutBehavior"
+        app:layout_behavior="com.reyisagod.rauxio.detail.ContinuousAppBarLayoutBehavior"
         app:liftOnScroll="true"
         app:liftOnScrollTargetViewId="@id/detail_recycler">
 
@@ -40,7 +40,7 @@
                 android:layout_gravity="bottom"
                 app:layout_collapseParallaxMultiplier="0.85">
 
-                <org.oxycblt.auxio.image.CoverView
+                <com.reyisagod.rauxio.image.CoverView
                     android:id="@+id/detail_cover"
                     style="@style/Widget.Auxio.Image.Huge"
                     app:enablePlaybackIndicator="false"
@@ -103,7 +103,7 @@
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintTop_toBottomOf="@+id/detail_info">
 
-                    <org.oxycblt.auxio.ui.RippleFixMaterialButton
+                    <com.reyisagod.rauxio.ui.RippleFixMaterialButton
                         android:id="@+id/detail_play_button"
                         style="@style/Widget.Auxio.Button.Secondary"
                         android:layout_width="0dp"
@@ -113,7 +113,7 @@
                         app:icon="@drawable/ic_play_24"
                         tools:ignore="RtlSymmetry"/>
 
-                    <org.oxycblt.auxio.ui.RippleFixMaterialButton
+                    <com.reyisagod.rauxio.ui.RippleFixMaterialButton
                         android:id="@+id/detail_shuffle_button"
                         style="@style/Widget.Auxio.Button.Primary"
                         android:layout_width="0dp"
@@ -131,13 +131,13 @@
                 android:layout_gravity="bottom"
                 app:layout_collapseMode="pin" />
 
-            <org.oxycblt.auxio.ui.MultiToolbar
+            <com.reyisagod.rauxio.ui.MultiToolbar
                 android:id="@+id/detail_toolbar"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 app:layout_collapseMode="pin" >
 
-                <org.oxycblt.auxio.ui.AuxioToolbar
+                <com.reyisagod.rauxio.ui.AuxioToolbar
                     android:id="@+id/detail_normal_toolbar"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -146,7 +146,7 @@
                     app:menu="@menu/toolbar_detail"
                     app:navigationIcon="@drawable/ic_back_24" />
 
-                <org.oxycblt.auxio.ui.AuxioToolbar
+                <com.reyisagod.rauxio.ui.AuxioToolbar
                     android:id="@+id/detail_selection_toolbar"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -155,13 +155,13 @@
                     app:menu="@menu/toolbar_selection"
                     app:navigationIcon="@drawable/ic_close_24" />
 
-            </org.oxycblt.auxio.ui.MultiToolbar>
+            </com.reyisagod.rauxio.ui.MultiToolbar>
 
         </com.google.android.material.appbar.CollapsingToolbarLayout>
 
-    </org.oxycblt.auxio.ui.CoordinatorAppBarLayout>
+    </com.reyisagod.rauxio.ui.CoordinatorAppBarLayout>
 
-    <org.oxycblt.auxio.list.recycler.FastScrollRecyclerView
+    <com.reyisagod.rauxio.list.recycler.FastScrollRecyclerView
         android:id="@+id/detail_recycler"
         style="@style/Widget.Auxio.RecyclerView.Linear"
         android:layout_width="match_parent"

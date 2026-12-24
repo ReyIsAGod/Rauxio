@@ -31,7 +31,6 @@
     <string name="lbl_version">Versie</string>
     <string name="lbl_code">Broncode</string>
     <string name="lbl_licenses">Licenties</string>
-    <string name="lbl_author_name">Alexander Capehart</string>
     <!-- Settings namespace | Settings-related labels -->
     <string name="set_root_title">Instellingen</string>
     <string name="set_ui">Uiterlijk</string>
@@ -277,10 +276,6 @@
     <string name="lbl_sort_direction">Richting</string>
     <string name="lbl_replaygain_track">ReplayGain spoor aanpassing</string>
     <string name="lbl_replaygain_album">ReplayGain album aanpassing</string>
-    <string name="lbl_author">Auteur</string>
-    <string name="lbl_donate">Doneer</string>
-    <string name="lbl_supporters">Supporters</string>
-    <string name="lng_supporters_promo">Doneer aan het project om uw naam hier te krijgen!</string>
     <string name="set_square_covers">Forceer vierkante albumhoezen</string>
     <string name="set_square_covers_desc">Snijd alle albumhoezen bij tot een verhouding van 1:1</string>
     <string name="lbl_error_info">Fout informatie</string>
@@ -312,15 +307,12 @@
     <string name="lng_empty_songs">Je nummers zullen hier worden weergegeven.</string>
     <string name="lng_empty_playlists">Je afspeellijsten zullen hier worden weergegeven.</string>
     <string name="set_with_hidden">Inclusief verborgen bestanden</string>
-    <string name="lbl_github">Meld een probleem met GitHub</string>
-    <string name="lbl_email">Stuur een e-mail</string>
     <string name="lng_empty_albums">Je albums zullen hier worden weergegeven.</string>
     <string name="lng_empty_artists">Je artiesten zullen hier worden weergegeven.</string>
     <string name="lng_empty_genres">Je genres zullen hier worden weergegeven.</string>
     <string name="def_album">Onbekend album</string>
     <string name="cnt_mp4">MPEG-4 bevat %s</string>
     <string name="set_cover_mode_save_space">Ruimte besparen</string>
-    <string name="lbl_feedback">Feedback</string>
     <string name="lbl_start_playback">Afspelen</string>
     <string name="set_with_hidden_desc">Inclusief audiobestanden die verborgen zijn (excl. .cache)</string>
 </resources>

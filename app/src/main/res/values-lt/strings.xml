@@ -116,7 +116,6 @@
     <string name="lbl_live_group">Gyvai</string>
     <string name="set_headset_autoplay_desc">Visada pradėti leisti, kai ausinės prijungtos (gali neveikti visuose įrenginiuose).</string>
     <string name="cdc_ogg">Ogg garsas</string>
-    <string name="lbl_author_name">Aleksandras Keiphartas (angl. Alexander Capehart)</string>
     <string name="set_replay_gain_mode_track">Pageidauti takelį</string>
     <string name="err_bad_location">Šis aplankas nepalaikomas.</string>
     <string name="desc_play_pause">Leisti arba pristabdyti</string>
@@ -283,10 +282,6 @@
     <string name="err_export_failed">Nepavyksta eksportuoti grojaraščio į šį failą.</string>
     <string name="lbl_replaygain_track">„ReplayGain“ takelio priderinimas</string>
     <string name="lbl_replaygain_album">„ReplayGain“ albumo priderinimas</string>
-    <string name="lbl_author">Autorius</string>
-    <string name="lbl_donate">Aukoti</string>
-    <string name="lbl_supporters">Palaikytojai</string>
-    <string name="lng_supporters_promo">Paaukokite projektui, kad jūsų vardas būtų pridėtas čia!</string>
     <string name="err_import_failed">Nepavyksta importuoti grojaraščio iš šio failo.</string>
     <string name="lbl_empty_playlist">Tuščias grojaraštis</string>
     <string name="lbl_import_playlist">Importuoti grojaraštį</string>
@@ -304,8 +299,6 @@
     <string name="lng_tasker_start">Paleidžia „Auxio“ naudojant anksčiau išsaugotą būseną. Jei nėra išsaugotos būsenos, visos dainos bus išmaišytos. Įrašo perklausa bus pradėta iš karto. \n \nĮSPĖJIMAS: būkite atsargūs valdydami šią paslaugą, jei ją užversite ir vėl bandysite naudoti, tikriausiai sutriks programa.</string>
     <string name="lbl_start_playback">Pradėti įrašo perklausą</string>
     <string name="lbl_more">Daugiau</string>
-    <string name="lbl_feedback">Atsiliepimai</string>
-    <string name="lbl_github">Sukurti problemą platformoje „GitHub“</string>
     <string name="cnt_mp4">MPEG-4, turintis kodeką %s</string>
     <string name="def_album">Nežinomas albumas</string>
     <string name="lng_empty_songs">Čia bus rodomos jūsų dainos.</string>
@@ -313,7 +306,6 @@
     <string name="lng_empty_artists">Čia bus rodomi jūsų atlikėjai.</string>
     <string name="lng_empty_playlists">Čia bus rodomi jūsų grojaraščiai.</string>
     <string name="lng_empty_genres">Čia bus rodomi jūsų žanrai.</string>
-    <string name="lbl_email">Siųsti el. laišką</string>
     <string name="cdc_alac">„Apple“ nenuostolingas garso kodekas (ALAC)</string>
     <string name="cdc_unknown">Nežinomas</string>
     <string name="set_cover_mode_save_space">Išsaugoti vietos</string>

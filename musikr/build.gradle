@@ -9,7 +9,7 @@ plugins {
 }
 
 android {
-    namespace 'org.oxycblt.musikr'
+    namespace 'com.reyisagod.rauxio.musikr'
     compileSdk target_sdk
     ndkVersion "$ndk_version"
 

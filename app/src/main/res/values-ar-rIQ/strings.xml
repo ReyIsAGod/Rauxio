@@ -36,7 +36,6 @@
     <string name="lbl_version">الإصدار</string>
     <string name="lbl_code">كود البرنامج</string>
     <string name="lbl_licenses">التراخيص</string>
-    <string name="lbl_author_name">الكساندر كابيهارت</string>
     <!-- Settings namespace | Settings-related labels -->
     <string name="set_root_title">الإعدادات</string>
     <string name="set_ui">المظهر والاحساس</string>
@@ -204,10 +203,6 @@
     <string name="lbl_import">استيراد</string>
     <string name="lbl_export">تصدير</string>
     <string name="lbl_export_playlist">تصدير قائمة تشغيل</string>
-    <string name="lbl_feedback">ملاحظات</string>
-    <string name="lbl_github">سجل مشكلة على GitHub</string>
-    <string name="lbl_email">أرسل ايميل</string>
-    <string name="lbl_donate">تبرع</string>
     <string name="set_action_mode_next">تخطى الى التالي</string>
     <string name="set_play_in_parent_with">عند التشغيل من خصائص العنصر</string>
     <string name="set_play_song_none">تشغيل من العناصر المعروظة</string>
@@ -220,7 +215,6 @@
     <string name="lbl_path_style">نمط المسار</string>
     <string name="lbl_more">ألمزيد</string>
     <string name="lbl_path_style_absolute">مطلق</string>
-    <string name="lbl_supporters">الداعمين</string>
     <string name="set_bar_action">فعالية شريط تشغيل مخصصة</string>
     <string name="set_separators_and">العطف(&amp;)</string>
     <string name="lbl_imported_playlist">قائمة تشغيل مستوردة</string>
@@ -234,7 +228,6 @@
     <string name="lbl_replaygain_album">تعديل تثبيت مستوى الصوت للالبوم</string>
     <string name="lng_playlist_imported">تم استيراد قائمة التشغيل</string>
     <string name="lng_playlist_exported">تم تصدير قائمة التشغيل</string>
-    <string name="lng_supporters_promo">تبرع للمشروع لتتم اضافة اسمك هنا!</string>
     <string name="set_action_mode_repeat">وضع التكرار</string>
     <string name="set_play_song_by_itself">تشغيل اغنية محددة</string>
     <string name="set_separators_plus">زائد(+)</string>
@@ -248,7 +241,6 @@
     <string name="lbl_path_style_relative">نسبي</string>
     <string name="lbl_windows_paths">إستخدام مسارات متوافقة مع نافذة</string>
     <string name="lng_tasker_start">تشغيل Auxio بأستخدام الحالة المحفوظه مسبقا. اذا لم تتوفر حالة, كل الاغاني ستشغل بشكل عشوائي.\n\nتحذير:كن حذرا بالتحكم بهذة الخدمة, اذا اغلقتها وفتحتها مجددا,قد يتوقف البرنامج عن العمل.</string>
-    <string name="lbl_author">المؤلف</string>
     <string name="set_music">الموسيقى</string>
     <string name="lng_empty_playlists">قوائم التشغيل الخاصة بك ستضهر هنا.</string>
     <string name="set_behavior">السلوك</string>

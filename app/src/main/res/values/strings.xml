@@ -210,14 +210,6 @@
     <!-- As in to report an error -->
     <string name="lbl_report">Report</string>
 
-    <string name="lbl_author">Author</string>
-    <string name="lbl_author_name">Alexander Capehart</string>
-    <string name="lbl_feedback">Feedback</string>
-    <string name="lbl_github">Make an issue on GitHub</string>
-    <string name="lbl_email">Send an email</string>
-    <string name="lbl_donate">Donate</string>
-    <string name="lbl_supporters">Supporters</string>
-
     <!-- Long Namespace | Longer Descriptions -->
     <eat-comment />
 
@@ -232,7 +224,6 @@
     <string name="lng_playlist_exported">Playlist exported</string>
     <string name="lng_playlist_deleted">Playlist deleted</string>
     <string name="lng_playlist_added">Added to playlist</string>
-    <string name="lng_supporters_promo">Donate to the project to get your name added here!</string>
     <!-- As in music library -->
     <string name="lng_search_library">Search your library…</string>
     <string name="lng_tasker_start">
@@ -369,6 +360,10 @@
     <string name="set_reindex">Refresh music</string>
     <string name="set_reindex_desc">Reload the music library, using cached tags when possible</string>
     <!-- Different from "Reload music" -->
+    <string name="set_metadata">Add metadata and covers</string>
+    <string name="set_metadata_desc">For downloaded songs in the Music folder, fill in artist, album, year and cover art</string>
+    <string name="lng_metadata_running">Adding metadata and covers…</string>
+    <string name="fmt_metadata_done">Metadata updated for %1$d songs (%2$d skipped, %3$d failed)</string>
     <string name="set_rescan">Rescan music</string>
     <string name="set_rescan_desc">Clear the tag cache and fully reload the music library (slower, but more complete)</string>
 
@@ -561,7 +556,11 @@
     <string name="lng_discover_liked">Added to Liked Songs</string>
     <string name="lng_discover_unliked">Removed from Liked Songs</string>
     <string name="lng_discover_added">Added to playlist</string>
-    <string name="lng_discover_no_playlists">No Spotify playlists you can add to</string>
+    <string name="lng_discover_no_playlists">No local playlists to add to</string>
+    <string name="lbl_discover_download">Download</string>
+    <string name="lng_discover_downloading">Downloading…</string>
+    <string name="lng_discover_downloaded">Downloaded MP3 to Music</string>
+    <string name="err_discover_download">Download failed</string>
     <string name="lbl_recognize">Recognize song</string>
     <string name="lbl_recognize_listening">Listening…</string>
     <string name="lng_recognize_listening">Hold your phone near the music. This takes up to 30 seconds.</string>
@@ -570,4 +569,6 @@
     <string name="lng_recognize_none">No match found</string>
     <string name="err_recognize">Recognition failed. Check your connection and try again</string>
     <string name="err_recognize_permission">Microphone permission is needed to recognize songs</string>
+    <string name="lbl_discover_save">Add to Playlists tab</string>
+    <string name="lbl_discover_popular">Popular</string>
 </resources>

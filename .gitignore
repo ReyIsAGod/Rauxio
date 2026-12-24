@@ -17,3 +17,10 @@ captures/
 .aider*
 .env
 plugin.md
+
+# Signing keys (never commit)
+*.jks
+*.keystore
+keystore.properties
+*.password.txt
+rauxio-release*

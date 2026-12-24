@@ -28,7 +28,7 @@
 
     <PreferenceCategory app:title="@string/set_library">
 
-        <org.oxycblt.auxio.settings.ui.WrappedDialogPreference
+        <com.reyisagod.rauxio.settings.ui.WrappedDialogPreference
             app:key="@string/set_key_music_dirs"
             app:summary="@string/set_locations_desc"
             app:title="@string/set_locations" />
@@ -50,6 +50,11 @@
         <Preference
             app:key="@string/set_key_spotify"
             app:title="@string/set_spotify" />
+
+        <Preference
+            app:key="@string/set_key_metadata"
+            app:summary="@string/set_metadata_desc"
+            app:title="@string/set_metadata" />
 
     </PreferenceCategory>
 

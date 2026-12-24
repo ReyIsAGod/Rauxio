@@ -102,7 +102,6 @@
     <string name="lbl_library_counts">Bibliotekstatistik</string>
     <string name="lng_playlist_renamed">Bytt namn på spellista</string>
     <string name="lng_playlist_deleted">Spellistan togs bort</string>
-    <string name="lbl_author_name">Alexander Capeheart</string>
     <string name="set_theme">Tema</string>
     <string name="set_theme_night">Mörkt</string>
     <string name="set_accent">Färgschema</string>
@@ -271,10 +270,8 @@
     <string name="lbl_sort_direction">Riktning</string>
     <string name="lbl_demo">Demo</string>
     <string name="lbl_demos">Demos</string>
-    <string name="lbl_author">Utvecklare</string>
     <string name="lng_playlist_imported">Spellistan har importerats</string>
     <string name="lng_playlist_exported">Spellistan har exporterats</string>
-    <string name="lng_supporters_promo">Bidra till projektet så läggs ditt namn till här!</string>
     <string name="set_remember_pause">Kom ihåg pausat läge</string>
     <string name="set_remember_pause_desc">Fortsätt uppspelning/pausat läge vid spårbyte och listredigering</string>
     <string name="err_export_failed">Kunde inte importera spellistan till denna fil</string>
@@ -284,8 +281,6 @@
     <string name="lbl_path">Sökväg</string>
     <string name="lbl_replaygain_track">ReplayGain Spårbaserad Volymjustering</string>
     <string name="lbl_replaygain_album">ReplayGain Albumbaserad Volymjustering</string>
-    <string name="lbl_donate">Donera</string>
-    <string name="lbl_supporters">Bidragsgivare</string>
     <string name="lbl_import">Importera</string>
     <string name="lbl_export">Exportera</string>
     <string name="lbl_export_playlist">Exportera spellista</string>
@@ -295,12 +290,9 @@
     <string name="lbl_windows_paths">Använd Windowskompatibla sökvägar</string>
     <string name="def_album_count">Inga album</string>
     <string name="set_replay_gain_mode_off">Av</string>
-    <string name="lbl_github">Skapa ett ärende på GitHub</string>
     <string name="lbl_more">Mer</string>
     <string name="def_album">Okänt album</string>
     <string name="cdc_unknown">Okänt</string>
-    <string name="lbl_email">Skicka ett mejl</string>
-    <string name="lbl_feedback">Feedback</string>
     <string name="lng_empty_albums">Dina album kommer visas här.</string>
     <string name="lng_empty_songs">Dina låtar kommer visas här.</string>
     <string name="lng_empty_artists">Dina artister kommer visas här.</string>
