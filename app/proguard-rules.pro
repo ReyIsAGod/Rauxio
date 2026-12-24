@@ -49,3 +49,5 @@
 -dontwarn java.beans.**
 -dontwarn javax.script.**
 -dontwarn jdk.dynalink.**
+# NewPipeExtractor parses YouTube audio tags with protobuf-lite, which finds fields by reflection.
+-keep class * extends com.google.protobuf.GeneratedMessageLite { *; }

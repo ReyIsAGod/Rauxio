@@ -237,9 +237,9 @@ bool dispatchAndParse(const std::string &name, TagLib::File *file,
 
 static jobject metadataResultSuccess(JNIEnv *env, jobject metadata) {
     JClassRef jSuccessClass { env,
-            "org/oxycblt/musikr/metadata/MetadataResult$Success" };
+            "com/reyisagod/rauxio/musikr/metadata/MetadataResult$Success" };
     jmethodID jInitMethod = jSuccessClass.method("<init>",
-            "(Lorg/oxycblt/musikr/metadata/Metadata;)V");
+            "(Lcom/reyisagod/rauxio/musikr/metadata/Metadata;)V");
     return env->NewObject(*jSuccessClass, jInitMethod, metadata);
 }
 
@@ -253,21 +253,21 @@ static jobject metadataResultObject(JNIEnv *env, const char *classpath) {
 
 static jobject metadataResultNoMetadata(JNIEnv *env) {
     return metadataResultObject(env,
-            "org/oxycblt/musikr/metadata/MetadataResult$NoMetadata");
+            "com/reyisagod/rauxio/musikr/metadata/MetadataResult$NoMetadata");
 }
 
 static jobject metadataResultNotAudio(JNIEnv *env) {
     return metadataResultObject(env,
-            "org/oxycblt/musikr/metadata/MetadataResult$NotAudio");
+            "com/reyisagod/rauxio/musikr/metadata/MetadataResult$NotAudio");
 }
 
 static jobject metadataResultProviderFailed(JNIEnv *env) {
     return metadataResultObject(env,
-            "org/oxycblt/musikr/metadata/MetadataResult$ProviderFailed");
+            "com/reyisagod/rauxio/musikr/metadata/MetadataResult$ProviderFailed");
 }
 
 extern "C" JNIEXPORT jobject JNICALL
-Java_org_oxycblt_musikr_metadata_TagLibJNI_openNative(JNIEnv *env,
+Java_com_reyisagod_rauxio_musikr_metadata_TagLibJNI_openNative(JNIEnv *env,
         jobject /* this */,
         jobject inputStream) {
     std::string name = "unknown file";

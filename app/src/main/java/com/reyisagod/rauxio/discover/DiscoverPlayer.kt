@@ -31,6 +31,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -250,6 +251,12 @@ constructor(
             null
         } catch (e: ExtractionException) {
             L.e("Stream extraction failed: ${e.message}")
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RuntimeException) {
+            // The extractor can also fail unchecked when YouTube changes its responses.
+            L.e(e, "Stream lookup crashed")
             null
         }
 

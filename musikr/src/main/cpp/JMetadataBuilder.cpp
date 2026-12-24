@@ -191,7 +191,7 @@ void JMetadataBuilder::setProperties(TagLib::AudioProperties *properties) {
 }
 
 jobject JMetadataBuilder::build() {
-    JClassRef jPropertiesClass { env, "org/oxycblt/musikr/metadata/Properties" };
+    JClassRef jPropertiesClass { env, "com/reyisagod/rauxio/musikr/metadata/Properties" };
     jmethodID jPropertiesInitMethod = jPropertiesClass.method("<init>",
             "(Ljava/lang/String;JII)V");
     JStringRef jMimeType { env, this->mimeType };
@@ -201,10 +201,10 @@ jobject JMetadataBuilder::build() {
             (jlong) properties->lengthInMilliseconds(), properties->bitrate(),
             properties->sampleRate()) };
 
-    JClassRef jMetadataClass { env, "org/oxycblt/musikr/metadata/Metadata" };
+    JClassRef jMetadataClass { env, "com/reyisagod/rauxio/musikr/metadata/Metadata" };
     jmethodID jMetadataInitMethod = jMetadataClass.method("<init>",
-            "(Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;[BLorg/"
-                    "oxycblt/musikr/metadata/Properties;)V");
+            "(Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;[BL"
+                    "com/reyisagod/rauxio/musikr/metadata/Properties;)V");
     auto jId3v2Map = id3v2.getObject();
     auto jXiphMap = xiph.getObject();
     auto jMp4Map = mp4.getObject();

@@ -27,7 +27,7 @@
 JInputStream::JInputStream(JNIEnv *env, jobject jInputStream) : env(env), jInputStream(
         jInputStream) {
     JClassRef jInputStreamClass = { env,
-            "org/oxycblt/musikr/metadata/NativeInputStream" };
+            "com/reyisagod/rauxio/musikr/metadata/NativeInputStream" };
     if (!env->IsInstanceOf(jInputStream, *jInputStreamClass)) {
         throw std::runtime_error("Object is not NativeInputStream");
     }

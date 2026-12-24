@@ -22,7 +22,7 @@
 
 JTagMap::JTagMap(JNIEnv *env) : env(env) {
     auto jTagMapClass = std::make_unique < JClassRef
-            > (env, "org/oxycblt/musikr/metadata/NativeTagMap");
+            > (env, "com/reyisagod/rauxio/musikr/metadata/NativeTagMap");
     auto jTagMapInitMethod = jTagMapClass->method("<init>", "()V");
     jTagMap = std::move(
             std::make_unique < JObjectRef
