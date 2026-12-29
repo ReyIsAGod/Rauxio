@@ -25,6 +25,10 @@
         android:icon="@drawable/ic_heart_24"
         android:title="@string/lbl_discover_like" />
     <item
+        android:id="@+id/action_artist"
+        android:icon="@drawable/ic_artist_24"
+        android:title="@string/lbl_discover_artist" />
+    <item
         android:id="@+id/action_share"
         android:icon="@drawable/ic_share_24"
         android:title="@string/lbl_share" />

@@ -17,6 +17,7 @@
 
 package com.reyisagod.rauxio.discover
 
+import com.reyisagod.rauxio.util.setGoldTitle
 import android.content.Context
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -99,6 +100,14 @@ class DiscoverAdapter(private val scope: CoroutineScope) :
         return ShelfHolder(shelf)
     }
 
+    private var playingUri: String? = null
+
+    fun setPlayingTrack(uri: String?) {
+        if (uri == playingUri) return
+        playingUri = uri
+        notifyItemRangeChanged(0, itemCount)
+    }
+
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val row = rows[position]) {
             is DiscoverRow.Shelf -> (holder as ShelfHolder).shelf.adapter = CardAdapter(row.cards)
@@ -106,6 +115,7 @@ class DiscoverAdapter(private val scope: CoroutineScope) :
                 val binding = (holder as SongHolder).binding
                 binding.songAlbumCover.bindArtwork(scope, row.track.artUrl)
                 binding.songName.text = row.track.title
+                binding.songName.setGoldTitle(row.track.uri == playingUri)
                 binding.songInfo.text = row.info
                 binding.songMenu.setOnClickListener { row.onOptions() }
                 binding.root.setOnClickListener { row.onClick() }

@@ -17,6 +17,8 @@
 
 package com.reyisagod.rauxio.discover
 
+import com.reyisagod.rauxio.util.onHorizontalSwipe
+import com.reyisagod.rauxio.util.setGoldTitle
 import android.os.Bundle
 import android.view.LayoutInflater
 import androidx.fragment.app.activityViewModels
@@ -47,6 +49,8 @@ class DiscoverBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
         savedInstanceState: Bundle?,
     ) {
         super.onBindingCreated(binding, savedInstanceState)
+        binding.root.onHorizontalSwipe(
+            onLeft = { if (playbackModel.song.value != null) model.player.showLocal() })
         binding.root.setOnClickListener { playbackModel.openPlayback() }
         binding.playbackSong.isSelected = true
         binding.playbackInfo.isSelected = true
@@ -96,6 +100,7 @@ class DiscoverBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
         val binding = requireBinding()
         binding.playbackCover.bindArtwork(viewLifecycleOwner.lifecycleScope, track.artUrl)
         binding.playbackSong.text = track.title
+        binding.playbackSong.setGoldTitle(true)
         binding.playbackInfo.text =
             when {
                 state.error != null -> getString(state.error)

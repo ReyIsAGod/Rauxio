@@ -17,6 +17,10 @@
 
 package com.reyisagod.rauxio.discover
 
+import com.reyisagod.rauxio.equalizer.EqualizerDialog
+import com.reyisagod.rauxio.util.GoldGradient
+import android.content.res.ColorStateList
+import com.reyisagod.rauxio.util.setGoldTitle
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.MenuItem
@@ -52,6 +56,8 @@ class DiscoverPanelFragment :
     private var pageCallback: ViewPager2.OnPageChangeCallback? = null
     private var likeItem: MenuItem? = null
     private var likeChecked: String? = null
+    private var plainHeartTint: ColorStateList? = null
+    private val GOLD = 0xFFD4AF37.toInt()
 
     override fun onCreateBinding(inflater: LayoutInflater) =
         FragmentPlaybackPanelBinding.inflate(inflater)
@@ -78,6 +84,10 @@ class DiscoverPanelFragment :
                             true
                         }
                     }
+            }
+            menu.add(R.string.lbl_equalizer).setOnMenuItemClickListener {
+                EqualizerDialog().show(childFragmentManager, "equalizer")
+                true
             }
             menu.add(R.string.lbl_queue)
                 .setIcon(R.drawable.ic_song_24)
@@ -160,7 +170,16 @@ class DiscoverPanelFragment :
         val liked = model.liked.value[uri] == true
         val icon = if (liked) R.drawable.ic_heart_filled_24 else R.drawable.ic_heart_24
         likeItem?.setIcon(icon)
-        binding?.playbackLike?.setIconResource(icon)
+        binding?.playbackLike?.apply {
+            if (plainHeartTint == null) plainHeartTint = iconTint
+            setIconResource(icon)
+            iconTint =
+                if (liked && GoldGradient.isGoldTheme(context)) ColorStateList.valueOf(GOLD)
+                else plainHeartTint
+        }
+        if (liked && GoldGradient.isGoldTheme(requireContext())) {
+            likeItem?.icon = likeItem?.icon?.mutate()?.apply { setTint(GOLD) }
+        }
         likeItem?.setTitle(
             if (liked) R.string.lbl_discover_unlike else R.string.lbl_discover_like)
     }
@@ -192,6 +211,7 @@ class DiscoverPanelFragment :
             updateLike()
         }
         binding.playbackSong.text = track.title
+        binding.playbackSong.setGoldTitle(true)
         binding.playbackArtist.text =
             when {
                 state.error != null -> getString(state.error)

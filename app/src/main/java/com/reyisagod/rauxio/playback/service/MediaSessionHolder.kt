@@ -18,6 +18,16 @@
  
 package com.reyisagod.rauxio.playback.service
 
+import com.reyisagod.rauxio.music.MusicRepository
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import androidx.core.content.ContextCompat
+import android.content.IntentFilter
+import android.content.BroadcastReceiver
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -69,6 +79,7 @@ private constructor(
     private val bitmapProvider: BitmapProvider,
     private val imageSettings: ImageSettings,
     private val mediaSessionInterface: MediaSessionInterface,
+    private val musicRepository: MusicRepository,
 ) : PlaybackStateManager.Listener, ImageSettings.Listener {
     // Avoid constantly rebinding the queue window on every index move by tracking the range we
     // just uploaded and rebinding if we're close to it's edges
@@ -83,6 +94,7 @@ private constructor(
         private val bitmapProvider: BitmapProvider,
         private val imageSettings: ImageSettings,
         private val mediaSessionInterface: MediaSessionInterface,
+        private val musicRepository: MusicRepository,
     ) {
         fun create(context: Context, foregroundListener: ForegroundListener) =
             MediaSessionHolder(
@@ -92,6 +104,7 @@ private constructor(
                 bitmapProvider,
                 imageSettings,
                 mediaSessionInterface,
+                musicRepository,
             )
     }
 
@@ -102,7 +115,43 @@ private constructor(
     val notification: ForegroundServiceNotification
         field = PlaybackNotification(context, mediaSession.sessionToken)
 
+    private val likeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var likeJob: Job? = null
+    private val likeReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = toggleLike()
+        }
+
+    private fun likedSongs() =
+        musicRepository.library?.playlists?.firstOrNull {
+            it.name.resolve(context) == LIKED_PLAYLIST
+        }
+
+    /** Likes of local songs are kept in an ordinary playlist. */
+    private fun toggleLike() {
+        val song = playbackManager.currentSong ?: return
+        // A second tap while saving must not create a second playlist.
+        if (likeJob?.isActive == true) return
+        likeJob =
+            likeScope.launch {
+                val playlist = likedSongs()
+                when {
+                    playlist == null ->
+                        musicRepository.createPlaylist(LIKED_PLAYLIST, listOf(song))
+                    song in playlist.songs ->
+                        musicRepository.rewritePlaylist(playlist, playlist.songs - song)
+                    else -> musicRepository.addToPlaylist(listOf(song), playlist)
+                }
+                invalidateNotificationActions()
+            }
+    }
+
     fun attach() {
+        ContextCompat.registerReceiver(
+            context,
+            likeReceiver,
+            IntentFilter(PlaybackActions.ACTION_LIKE),
+            ContextCompat.RECEIVER_NOT_EXPORTED)
         playbackManager.addListener(this)
         imageSettings.registerListener(this)
         mediaSession.apply {
@@ -120,6 +169,8 @@ private constructor(
      * the [PlaybackNotification].
      */
     fun release() {
+        context.unregisterReceiver(likeReceiver)
+        likeScope.cancel()
         bitmapProvider.release()
         playbackManager.removeListener(this)
         imageSettings.unregisterListener(this)
@@ -354,29 +405,16 @@ private constructor(
 
         // Android 13+ relies on custom actions in the notification.
 
-        // Add repeat action
-        val repeatAction =
-            PlaybackStateCompat.CustomAction.Builder(
-                    PlaybackActions.ACTION_INC_REPEAT_MODE,
-                    context.getString(R.string.desc_change_repeat),
-                    playbackManager.repeatMode.icon,
-                )
-                .build()
-        state.addCustomAction(repeatAction)
-
-        // Add shuffle action
-        val shuffleAction =
-            PlaybackStateCompat.CustomAction.Builder(
-                    PlaybackActions.ACTION_INVERT_SHUFFLE,
-                    context.getString(R.string.desc_shuffle),
-                    if (playbackManager.isShuffled) {
-                        R.drawable.ic_shuffle_on_24
-                    } else {
-                        R.drawable.ic_shuffle_off_24
-                    },
-                )
-                .build()
-        state.addCustomAction(shuffleAction)
+        val liked = likedSongs()?.songs?.contains(playbackManager.currentSong) == true
+        state.addCustomAction(
+            PlaybackActions.ACTION_LIKE,
+            context.getString(R.string.lbl_discover_like),
+            if (liked) R.drawable.ic_heart_filled_24 else R.drawable.ic_heart_24)
+        state.addCustomAction(
+            PlaybackActions.ACTION_EXIT,
+            context.getString(R.string.lbl_discover_stop),
+            R.drawable.ic_close_24)
+        notification.updateLiked(liked)
 
         mediaSession.setPlaybackState(state.build())
     }
@@ -386,9 +424,6 @@ private constructor(
         L.d("Invalidating notification actions")
         invalidateSessionState()
 
-        notification.updateRepeatMode(playbackManager.repeatMode)
-        notification.updateShuffled(playbackManager.isShuffled)
-
         if (!bitmapProvider.isBusy) {
             L.d("Not loading a bitmap, post the notification")
             foregroundListener.updateForeground(ForegroundListener.Change.MEDIA_SESSION)
@@ -396,6 +431,7 @@ private constructor(
     }
 
     private companion object {
+        const val LIKED_PLAYLIST = "Liked Songs"
         val emptyMetadata: MediaMetadataCompat = MediaMetadataCompat.Builder().build()
 
         /** Clamp queue to 256 songs back and forth to avoid memory exhaustion */
@@ -421,7 +457,7 @@ private class PlaybackNotification(
         setContentIntent(context.newMainPendingIntent())
         setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
-        addAction(buildRepeatAction(context, RepeatMode.NONE))
+        addAction(buildAction(context, PlaybackActions.ACTION_LIKE, R.drawable.ic_heart_24))
         addAction(
             buildAction(context, PlaybackActions.ACTION_SKIP_PREV, R.drawable.ic_skip_prev_24),
         )
@@ -429,7 +465,7 @@ private class PlaybackNotification(
         addAction(
             buildAction(context, PlaybackActions.ACTION_SKIP_NEXT, R.drawable.ic_skip_next_24),
         )
-        addAction(buildShuffleAction(context, false))
+        addAction(buildAction(context, PlaybackActions.ACTION_EXIT, R.drawable.ic_close_24))
 
         setStyle(
             MediaStyle(this).setMediaSession(sessionToken).setShowActionsInCompactView(1, 2, 3),
@@ -471,27 +507,10 @@ private class PlaybackNotification(
         mActions[2] = buildPlayPauseAction(context, isPlaying)
     }
 
-    /**
-     * Update the secondary action in this notification to show the current [RepeatMode].
-     *
-     * @param repeatMode The current [RepeatMode].
-     */
-    fun updateRepeatMode(repeatMode: RepeatMode) {
-        L.d("Applying repeat mode action: $repeatMode")
-        mActions[0] = buildRepeatAction(context, repeatMode)
+    fun updateLiked(liked: Boolean) {
+        val icon = if (liked) R.drawable.ic_heart_filled_24 else R.drawable.ic_heart_24
+        mActions[0] = buildAction(context, PlaybackActions.ACTION_LIKE, icon)
     }
-
-    /**
-     * Update the secondary action in this notification to show the current shuffle state.
-     *
-     * @param isShuffled Whether the queue is currently shuffled or not.
-     */
-    fun updateShuffled(isShuffled: Boolean) {
-        L.d("Applying shuffle action: $isShuffled")
-        mActions[4] = buildShuffleAction(context, isShuffled)
-    }
-
-    // --- NOTIFICATION ACTION BUILDERS ---
 
     private fun buildPlayPauseAction(
         context: Context,
@@ -504,26 +523,6 @@ private class PlaybackNotification(
                 R.drawable.ic_play_24
             }
         return buildAction(context, PlaybackActions.ACTION_PLAY_PAUSE, drawableRes)
-    }
-
-    private fun buildRepeatAction(
-        context: Context,
-        repeatMode: RepeatMode,
-    ): NotificationCompat.Action {
-        return buildAction(context, PlaybackActions.ACTION_INC_REPEAT_MODE, repeatMode.icon)
-    }
-
-    private fun buildShuffleAction(
-        context: Context,
-        isShuffled: Boolean,
-    ): NotificationCompat.Action {
-        val drawableRes =
-            if (isShuffled) {
-                R.drawable.ic_shuffle_on_24
-            } else {
-                R.drawable.ic_shuffle_off_24
-            }
-        return buildAction(context, PlaybackActions.ACTION_INVERT_SHUFFLE, drawableRes)
     }
 
     private fun buildAction(context: Context, actionName: String, @DrawableRes iconRes: Int) =

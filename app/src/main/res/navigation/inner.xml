@@ -13,6 +13,9 @@
             android:id="@+id/search"
             app:destination="@id/search_fragment" />
         <action
+            android:id="@+id/discover_matches"
+            app:destination="@id/discover_matches_fragment" />
+        <action
             android:id="@+id/discover_search"
             app:destination="@id/discover_search_fragment" />
         <action
@@ -621,6 +624,12 @@
         android:id="@+id/discover_search_fragment"
         android:name="com.reyisagod.rauxio.discover.DiscoverSearchFragment"
         android:label="discover_search_fragment"
+        tools:layout="@layout/fragment_search" />
+
+    <fragment
+        android:id="@+id/discover_matches_fragment"
+        android:name="com.reyisagod.rauxio.discover.DiscoverMatchesFragment"
+        android:label="discover_matches_fragment"
         tools:layout="@layout/fragment_search" />
 
     <fragment

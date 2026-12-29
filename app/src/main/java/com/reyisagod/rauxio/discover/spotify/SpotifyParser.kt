@@ -73,6 +73,21 @@ object SpotifyParser {
         return Page(items, raw.length(), library.getInt("totalCount"))
     }
 
+    fun searchArtists(body: String): List<HomeItem> =
+        JSONObject(body).getJSONObject("data").getJSONObject("searchV2")
+            .getJSONObject("artists").getJSONArray("items").objects()
+            .mapNotNull { homeItem(it.optJSONObject("data")) }
+
+    fun followedArtists(body: String): Page<HomeItem> {
+        val library = JSONObject(body).getJSONObject("data").getJSONObject("me")
+            .getJSONObject("libraryV3")
+        val raw = library.getJSONArray("items")
+        val items = raw.objects()
+            .mapNotNull { homeItem(it.getJSONObject("item").optJSONObject("data")) }
+            .filter { it.uri.startsWith("spotify:artist:") }
+        return Page(items, raw.length(), library.getInt("totalCount"))
+    }
+
     fun search(body: String): List<SpotifyTrack> {
         val raw = JSONObject(body).getJSONObject("data").getJSONObject("searchV2")
             .getJSONObject("tracksV2").getJSONArray("items")

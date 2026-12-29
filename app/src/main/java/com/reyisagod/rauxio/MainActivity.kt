@@ -18,6 +18,7 @@
  
 package com.reyisagod.rauxio
 
+import com.reyisagod.rauxio.discover.DiscoverViewModel
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -52,6 +53,7 @@ import timber.log.Timber as L
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
     private val playbackModel: PlaybackViewModel by viewModels()
+    private val discoverModel: DiscoverViewModel by viewModels()
     @Inject lateinit var uiSettings: UISettings
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -134,6 +136,16 @@ class MainActivity : AppCompatActivity() {
         }
         intent.putExtra(KEY_INTENT_USED, true)
 
+        // A Spotify playlist link, opened or shared to us. Playback still restores as usual.
+        val link =
+            if (intent.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT)
+            else intent.data?.takeIf { it.scheme == "https" }?.toString()
+        val id = link?.let { SHARED_PLAYLIST.find(it) }?.groupValues?.get(1)
+        if (id != null) {
+            discoverModel.importShared(id)
+            return false
+        }
+
         val action =
             when (intent.action) {
                 Intent.ACTION_VIEW -> DeferredPlayback.Open(intent.data ?: return false)
@@ -149,6 +161,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private companion object {
+        val SHARED_PLAYLIST = Regex("open\\.spotify\\.com/(?:intl-[a-z]+/)?playlist/([A-Za-z0-9]+)")
+
         const val KEY_INTENT_USED = BuildConfig.APPLICATION_ID + ".key.FILE_INTENT_USED"
     }
 }

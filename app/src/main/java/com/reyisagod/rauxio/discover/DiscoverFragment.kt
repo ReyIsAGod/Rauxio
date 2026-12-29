@@ -78,7 +78,6 @@ class DiscoverFragment : Fragment(R.layout.fragment_discover) {
                 is DiscoverContent.Failed ->
                     listOf(status(R.string.lbl_discover_retry, content.retry))
                 is DiscoverContent.Home -> home(content)
-                is DiscoverContent.Matches -> matches(content)
             }
         adapter?.submit(rows)
         // Re-renders after returning to the screen should keep the scroll position.
@@ -103,6 +102,16 @@ class DiscoverFragment : Fragment(R.layout.fragment_discover) {
                         }
                     }))
         }
+        if (content.artists.isNotEmpty()) {
+            add(heading(getString(R.string.lbl_discover_followed)))
+            add(
+                DiscoverRow.Shelf(
+                    content.artists.map { artist ->
+                        Card(artist.title, artist.subtitle, artist.imageUrl) {
+                            openDetail(artist.uri, artist.title, artist.imageUrl)
+                        }
+                    }))
+        }
         for (section in content.sections) {
             if (section.title.isNotEmpty()) add(heading(section.title))
             add(
@@ -116,28 +125,6 @@ class DiscoverFragment : Fragment(R.layout.fragment_discover) {
                             openDetail(item.uri, item.title, item.imageUrl)
                         }
                     }))
-        }
-    }
-
-    private fun matches(content: DiscoverContent.Matches) = buildList<DiscoverRow> {
-        add(status(R.string.lbl_discover_back) { model.showHome() })
-        add(heading(getString(R.string.lbl_recognize_results)))
-        val tracks = content.items.map { it.track }
-        content.items.forEachIndexed { i, match ->
-            val subtitle =
-                getString(
-                    R.string.fmt_recognize_match,
-                    match.track.artists.joinToString(),
-                    match.heard,
-                    match.samples)
-            add(
-                DiscoverRow.Song(
-                    match.track,
-                    subtitle,
-                    onOptions = { TrackMenu.show(this@DiscoverFragment, model, match.track) },
-                ) {
-                    model.player.play(tracks, i)
-                })
         }
     }
 

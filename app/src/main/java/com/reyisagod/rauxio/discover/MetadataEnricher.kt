@@ -17,9 +17,18 @@
 
 package com.reyisagod.rauxio.discover
 
+import com.reyisagod.rauxio.music.MusicRepository
+import com.reyisagod.rauxio.R
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationChannelCompat
+import android.widget.Toast
 import android.content.Context
 import android.net.Uri
-import android.os.Environment
 import android.provider.MediaStore
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFprobeKit
@@ -63,7 +72,64 @@ data class EnrichmentResult(val updated: Int, val skipped: Int, val failed: Int)
  * title/artist/album/year values and embedded covers are never overwritten.
  */
 @Singleton
-class MetadataEnricher @Inject constructor(@ApplicationContext private val context: Context) {
+class MetadataEnricher
+@Inject
+constructor(
+    @ApplicationContext private val context: Context,
+    private val music: MusicRepository,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var job: Job? = null
+
+    val isRunning: Boolean
+        get() = job?.isActive == true
+
+    /** Runs the pass with a progress notification, even if the user leaves the screen. */
+    fun start() {
+        if (isRunning) return
+        NotificationManagerCompat.from(context)
+            .createNotificationChannel(
+                NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_LOW)
+                    .setName(context.getString(R.string.set_metadata))
+                    .build())
+        job =
+            scope.launch {
+                notify(context.getString(R.string.lng_metadata_running), 0, 0)
+                try {
+                    val result = enrichMusicDirectory { done, total ->
+                        notify("$done / $total", done, total)
+                    }
+                    val summary =
+                        context.getString(
+                            R.string.fmt_metadata_done,
+                            result.updated,
+                            result.skipped,
+                            result.failed)
+                    notify(summary, 0, 0, finished = true)
+                    Toast.makeText(context, summary, Toast.LENGTH_LONG).show()
+                    if (result.updated > 0) music.requestIndex(true)
+                } catch (e: Exception) {
+                    NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+                    throw e
+                }
+            }
+    }
+
+    private fun notify(text: String, done: Int, total: Int, finished: Boolean = false) {
+        val notification =
+            NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_auxio_24)
+                .setContentTitle(context.getString(R.string.set_metadata))
+                .setContentText(text)
+                .setOnlyAlertOnce(true)
+                .setOngoing(!finished)
+        if (!finished) notification.setProgress(total, done, total == 0)
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification.build())
+        } catch (e: SecurityException) {
+            L.d("Notifications are not allowed")
+        }
+    }
 
     fun metadataFor(track: SpotifyTrack): TrackMetadata =
         TrackMetadata(
@@ -135,13 +201,17 @@ class MetadataEnricher @Inject constructor(@ApplicationContext private val conte
      * missing tags or a cover — in practice the NewPipe downloads. Fully tagged files and
      * files with no lookup match are skipped. Returns outcome counts.
      */
-    suspend fun enrichMusicDirectory(): EnrichmentResult =
+    suspend fun enrichMusicDirectory(
+        onProgress: (Int, Int) -> Unit = { _, _ -> }
+    ): EnrichmentResult =
         withContext(Dispatchers.IO) {
             val files = musicMp3s()
             var updated = 0
             var skipped = 0
             var failed = 0
-            for ((uri, displayName) in files) {
+            for ((index, file) in files.withIndex()) {
+                val (uri, displayName) = file
+                onProgress(index, files.size)
                 when (enrichFile(uri, displayName)) {
                     Outcome.UPDATED -> updated++
                     Outcome.SKIPPED -> skipped++
@@ -321,8 +391,8 @@ class MetadataEnricher @Inject constructor(@ApplicationContext private val conte
             val item = results.getJSONObject(i)
             val foundTitle = item.optString("trackName")
             val foundArtist = item.optString("artistName")
-            var score = 0
-            if (normalized(foundTitle) == normalized(title)) score += 2
+            if (baseName(foundTitle) != baseName(title)) continue
+            var score = 2
             if (artists.any { normalized(it) == normalized(foundArtist) }) score += 2
             if (score > bestScore) {
                 bestScore = score
@@ -338,56 +408,39 @@ class MetadataEnricher @Inject constructor(@ApplicationContext private val conte
                     )
             }
         }
-        // Only accept a result that at least matches the title we asked for.
-        return best.takeIf { bestScore >= 2 }
+        return best
     }
+
+    private fun baseName(text: String): String =
+        normalized(text.replace(Regex("[(\\[].*?[)\\]]"), " "))
 
     private fun normalized(text: String): String =
         text.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 
     private fun musicMp3s(): List<Pair<Uri, String>> {
-        val musicPath = Environment.DIRECTORY_MUSIC + "/"
         val result = mutableListOf<Pair<Uri, String>>()
         context.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-            arrayOf(
-                MediaStore.Audio.Media._ID,
-                MediaStore.Audio.Media.DISPLAY_NAME,
-                MediaStore.Audio.Media.RELATIVE_PATH,
-                MediaStore.Audio.Media.MIME_TYPE,
-                MediaStore.Audio.Media.OWNER_PACKAGE_NAME,
-            ),
-            null,
+            arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DISPLAY_NAME),
+            "${MediaStore.Audio.Media.IS_MUSIC} != 0",
             null,
             MediaStore.Audio.Media.DISPLAY_NAME,
         )?.use { cursor ->
-            val idIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-            val nameIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
-            val pathIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.RELATIVE_PATH)
-            val mimeIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
-            val ownerIndex =
-                cursor.getColumnIndex(MediaStore.Audio.Media.OWNER_PACKAGE_NAME)
             while (cursor.moveToNext()) {
-                // Scoped storage lets us only rewrite files this app created (its NewPipe
-                // downloads); other apps' files in Music are skipped up-front.
-                val owner =
-                    if (ownerIndex >= 0) cursor.getString(ownerIndex) else null
-                if (owner != null && owner != context.packageName) continue
-                val relativePath = cursor.getString(pathIndex).orEmpty()
-                if (!relativePath.startsWith(musicPath)) continue
-                val name = cursor.getString(nameIndex).orEmpty()
-                val mime = cursor.getString(mimeIndex).orEmpty()
-                if (mime == "audio/mpeg" || name.endsWith(".mp3", ignoreCase = true)) {
-                    val uri = Uri.withAppendedPath(
-                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                        cursor.getLong(idIndex).toString(),
-                    )
-                    result += uri to name
-                }
+                val name = cursor.getString(1).orEmpty()
+                if (!name.endsWith(".mp3", ignoreCase = true)) continue
+                val uri =
+                    Uri.withAppendedPath(
+                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, cursor.getLong(0).toString())
+                result += uri to name
             }
         }
         return result
     }
+
+    /** Files to ask write access for. Android limits how many one request can hold. */
+    suspend fun writeTargets(): List<Uri> =
+        withContext(Dispatchers.IO) { musicMp3s().take(MAX_REQUEST).map { it.first } }
 
     private fun downloadCover(artUrl: String): File? {
         val cover = File(context.cacheDir, "discover_cover.jpg")
@@ -434,5 +487,8 @@ class MetadataEnricher @Inject constructor(@ApplicationContext private val conte
 
     private companion object {
         const val TIMEOUT_MS = 15_000
+        const val MAX_REQUEST = 2000
+        const val CHANNEL = "rauxio_metadata"
+        const val NOTIFICATION_ID = 0x5271
     }
 }

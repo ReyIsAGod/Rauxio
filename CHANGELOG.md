@@ -1,5 +1,20 @@
 ## v4.1.5
 
+## Rauxio v2.1
+
+#### What's New
+- Artist pages and following in Discover
+- Built-in equalizer with presets and IEM target matching
+- Sharing local playlists to Spotify, and saving shared Spotify playlists
+- Language and region filters for Discover
+- Recognition results screen, and swiping between mini players
+- Like and close in playback notifications, and metadata progress
+- Gold highlighting for the playing track
+
+#### What's Fixed
+- Local music not loading after the package rename
+- Missing metadata and covers on existing MP3 files
+
 ## What's Fixed
 - Fixed playlist edits would not persist between app starts.
 

@@ -18,6 +18,12 @@
  
 package com.reyisagod.rauxio.settings
 
+import android.Manifest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.IntentSenderRequest
+import android.provider.MediaStore
+import android.os.Build
+import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import androidx.fragment.app.activityViewModels
@@ -47,6 +53,46 @@ import timber.log.Timber as L
 @AndroidEntryPoint
 class RootPreferenceFragment : BasePreferenceFragment(R.xml.preferences_root) {
     private val musicModel: MusicViewModel by activityViewModels()
+
+    private var metadataPreference: Preference? = null
+    private val metadataAccess =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            val preference = metadataPreference ?: return@registerForActivityResult
+            if (result.resultCode == Activity.RESULT_OK) {
+                runMetadata(preference)
+            } else {
+                metadataRunning = false
+                preference.isEnabled = true
+            }
+        }
+
+    /** Android 11+ needs the user's consent to edit files that this app did not create. */
+    private fun requestMetadataAccess(preference: Preference) {
+        metadataPreference = preference
+        viewLifecycleOwner.lifecycleScope.launch {
+            val uris = enricher.writeTargets()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && uris.isNotEmpty()) {
+                val request =
+                    MediaStore.createWriteRequest(requireContext().contentResolver, uris)
+                metadataAccess.launch(IntentSenderRequest.Builder(request.intentSender).build())
+            } else {
+                runMetadata(preference)
+            }
+        }
+    }
+
+    private fun runMetadata(preference: Preference) {
+        requireContext().showToast(R.string.lng_metadata_running)
+        enricher.start()
+        metadataRunning = false
+        preference.isEnabled = true
+    }
+
+    private val notificationAccess =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            // The job runs either way; without permission only the progress bar is missing.
+            metadataPreference?.let { requestMetadataAccess(it) }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -119,29 +165,14 @@ class RootPreferenceFragment : BasePreferenceFragment(R.xml.preferences_root) {
                 }
             }
             getString(R.string.set_key_metadata) -> {
-                if (metadataRunning) return true
+                if (metadataRunning || enricher.isRunning) return true
                 metadataRunning = true
                 preference.isEnabled = false
-                requireContext().showToast(R.string.lng_metadata_running)
-                viewLifecycleOwner.lifecycleScope.launch {
-                    try {
-                        val result = enricher.enrichMusicDirectory()
-                        android.widget.Toast.makeText(
-                                requireContext(),
-                                getString(
-                                    R.string.fmt_metadata_done,
-                                    result.updated,
-                                    result.skipped,
-                                    result.failed,
-                                ),
-                                android.widget.Toast.LENGTH_LONG,
-                            )
-                            .show()
-                        if (result.updated > 0) musicModel.refresh()
-                    } finally {
-                        metadataRunning = false
-                        preference.isEnabled = true
-                    }
+                metadataPreference = preference
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notificationAccess.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    requestMetadataAccess(preference)
                 }
             }
             getString(R.string.set_key_reindex) -> musicModel.refresh()

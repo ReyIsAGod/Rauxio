@@ -17,6 +17,12 @@
 
 package com.reyisagod.rauxio.discover
 
+import com.reyisagod.rauxio.discover.spotify.SpotifyClient
+import kotlinx.coroutines.withContext
+import java.net.URL
+import android.os.Bundle
+import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
@@ -46,6 +52,10 @@ import com.reyisagod.rauxio.R
 class DiscoverService : Service() {
     @Inject lateinit var player: DiscoverPlayer
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    @Inject lateinit var spotify: SpotifyClient
+    private var trackUri: String? = null
+    private var cover: Bitmap? = null
+    private var liked = false
     private lateinit var session: MediaSessionCompat
     private lateinit var wakeLock: PowerManager.WakeLock
 
@@ -75,9 +85,24 @@ class DiscoverService : Service() {
                 override fun onSeekTo(pos: Long) = player.seekTo(pos)
 
                 override fun onStop() = player.stop()
+
+                override fun onCustomAction(action: String?, extras: Bundle?) {
+                    when (action) {
+                        ACTION_LIKE -> toggleLike()
+                        ACTION_STOP -> player.stop()
+                    }
+                }
             })
         session.isActive = true
         scope.launch { player.state.collect(::update) }
+        scope.launch {
+            spotify.likeChanges.collect { (uri, value) ->
+                if (uri == trackUri) {
+                    liked = value
+                    update(player.state.value)
+                }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -87,11 +112,47 @@ class DiscoverService : Service() {
             ACTION_NEXT -> player.next()
             ACTION_PREV -> player.previous()
             ACTION_STOP -> player.stop()
+            ACTION_LIKE -> toggleLike()
         }
         return START_NOT_STICKY
     }
 
+    private fun loadExtras(uri: String, artUrl: String?) {
+        scope.launch {
+            val bitmap =
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                            URL(artUrl).openStream().use { BitmapFactory.decodeStream(it) }
+                        }
+                        .getOrNull()
+                }
+            val isLiked =
+                uri.startsWith("spotify:track:") &&
+                    runCatching { spotify.isLiked(uri) }.getOrDefault(false)
+            // The track may have changed while loading.
+            if (uri != trackUri) return@launch
+            cover = bitmap
+            liked = isLiked
+            update(player.state.value)
+        }
+    }
+
+    private fun toggleLike() {
+        val uri = trackUri ?: return
+        if (!uri.startsWith("spotify:track:")) return
+        scope.launch { runCatching { spotify.setLiked(uri, !liked) } }
+    }
+
     private fun update(state: DiscoverPlayback) {
+        val current = state.track
+        if (current != null && current.uri != trackUri) {
+            trackUri = current.uri
+            cover = null
+            liked = false
+            loadExtras(current.uri, current.artUrl)
+        }
+        val likeIcon = if (liked) R.drawable.ic_heart_filled_24 else R.drawable.ic_heart_24
+        val likeLabel = if (liked) R.string.lbl_discover_unlike else R.string.lbl_discover_like
         if (state.isLoading) wakeLock.acquire(60_000) else wakeLock.release()
         val track = state.track
         val artists = track?.artists?.joinToString().orEmpty()
@@ -101,6 +162,7 @@ class DiscoverService : Service() {
                 .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artists)
                 .putLong(
                     MediaMetadataCompat.METADATA_KEY_DURATION, (track?.durationSecs ?: 0) * 1000)
+                .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, cover)
                 .build())
         val status =
             when {
@@ -113,6 +175,9 @@ class DiscoverService : Service() {
             PlaybackStateCompat.Builder()
                 .setActions(ACTIONS)
                 .setState(status, player.positionMs, if (state.isPlaying) 1f else 0f)
+                .addCustomAction(ACTION_LIKE, getString(likeLabel), likeIcon)
+                .addCustomAction(
+                    ACTION_STOP, getString(R.string.lbl_discover_stop), R.drawable.ic_close_24)
                 .build())
 
         val notification =
@@ -123,6 +188,7 @@ class DiscoverService : Service() {
                 .setSubText(getString(R.string.lbl_discover))
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
+                .setLargeIcon(cover)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setContentIntent(
                     PendingIntent.getActivity(
@@ -130,6 +196,7 @@ class DiscoverService : Service() {
                         0,
                         Intent(this, MainActivity::class.java),
                         PendingIntent.FLAG_IMMUTABLE))
+                .addAction(likeIcon, likeLabel, ACTION_LIKE)
                 .addAction(R.drawable.ic_skip_prev_24, R.string.desc_skip_prev, ACTION_PREV)
                 .addAction(
                     if (state.isPlaying) R.drawable.ic_pause_24 else R.drawable.ic_play_24,
@@ -140,7 +207,7 @@ class DiscoverService : Service() {
                 .setStyle(
                     MediaStyle()
                         .setMediaSession(session.sessionToken)
-                        .setShowActionsInCompactView(0, 1, 2))
+                        .setShowActionsInCompactView(1, 2, 3))
                 .build()
         ServiceCompat.startForeground(
             this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
@@ -176,6 +243,7 @@ class DiscoverService : Service() {
         const val ACTION_TOGGLE = "rauxio.discover.TOGGLE"
         const val ACTION_NEXT = "rauxio.discover.NEXT"
         const val ACTION_PREV = "rauxio.discover.PREV"
+        const val ACTION_LIKE = "rauxio.discover.LIKE"
         const val ACTION_STOP = "rauxio.discover.STOP"
         const val ACTIONS =
             PlaybackStateCompat.ACTION_PLAY or

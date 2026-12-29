@@ -39,15 +39,32 @@ data class Detail(
     val saved: SavedPlaylist? = null,
     /** A status to show in place of the content. */
     val status: Int? = null,
+    /** Whether an artist is followed. Null when unknown or not an artist. */
+    val followed: Boolean? = null,
 )
 
 @HiltViewModel
 class DiscoverDetailViewModel
 @Inject
-constructor(private val client: SpotifyClient, private val library: SavedPlaylists) : ViewModel() {
+constructor(private val client: SpotifyClient, private val library: SavedPlaylists, private val filter: DiscoverFilter) : ViewModel() {
     private val _detail = MutableStateFlow(Detail(R.string.lbl_playlist))
     val detail = _detail.asStateFlow()
     private var loaded: String? = null
+
+    fun toggleFollow(onDone: () -> Unit) {
+        val uri = loaded ?: return
+        val followed = _detail.value.followed ?: return
+        _detail.value = _detail.value.copy(followed = !followed)
+        viewModelScope.launch {
+            try {
+                client.setFollowed(uri, !followed)
+                onDone()
+            } catch (e: IOException) {
+                L.e("Could not change follow: ${e.message}")
+                _detail.value = _detail.value.copy(followed = followed)
+            }
+        }
+    }
 
     fun load(uri: String, fromLibrary: Boolean) {
         if (loaded == uri) return
@@ -70,12 +87,15 @@ constructor(private val client: SpotifyClient, private val library: SavedPlaylis
             _detail.value =
                 try {
                     when (kind) {
-                        "album" -> Detail(type, client.albumTracks(uri))
+                        "album" -> Detail(type, filter.tracks(client.albumTracks(uri)))
                         "artist" -> {
                             val (_, top, sections) = client.artist(uri)
-                            Detail(type, top, sections)
+                            Detail(
+                                type,
+                                filter.tracks(top),
+                                sections.map { it.copy(items = filter.items(it.items)) })
                         }
-                        else -> Detail(type, client.tracks(uri))
+                        else -> Detail(type, filter.tracks(client.tracks(uri)))
                     }
                 } catch (e: IOException) {
                     L.e("Could not load $kind: ${e.message}")
@@ -83,6 +103,14 @@ constructor(private val client: SpotifyClient, private val library: SavedPlaylis
                     loaded = null
                     Detail(type, status = R.string.lbl_discover_retry)
                 }
+            if (kind == "artist" && _detail.value.status == null) {
+                try {
+                    val followed = client.followedArtists().any { it.uri == uri }
+                    _detail.value = _detail.value.copy(followed = followed)
+                } catch (e: IOException) {
+                    L.e("Could not read followed artists: ${e.message}")
+                }
+            }
         }
     }
 }

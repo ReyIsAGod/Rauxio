@@ -18,6 +18,7 @@
  
 package com.reyisagod.rauxio
 
+import androidx.core.app.ShareCompat
 import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -230,6 +231,19 @@ class MainFragment :
         collectImmediately(listModel.selected, selectionBackCallback::invalidateEnabled)
         collectImmediately(playbackModel.song, ::updateSong)
         collectImmediately(discoverModel.player.active, ::updateSource)
+        collectImmediately(discoverModel.shared) { shared ->
+            if (shared != null) {
+                if (shared.missed > 0) {
+                    requireContext()
+                        .showToast(getString(R.string.lng_share_missed, shared.missed))
+                }
+                ShareCompat.IntentBuilder(requireContext())
+                    .setType("text/plain")
+                    .setText("${shared.name}\n${shared.url}")
+                    .startChooser()
+                discoverModel.consumeShared()
+            }
+        }
         // Shown from here so that messages appear whichever Discover screen is open.
         collectImmediately(discoverModel.message) { message ->
             if (message != null) {

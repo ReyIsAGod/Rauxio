@@ -18,6 +18,11 @@
 package com.reyisagod.rauxio.discover
 
 
+import com.reyisagod.rauxio.equalizer.EqualizerAudioProcessor
+import com.reyisagod.rauxio.equalizer.Equalizer
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
@@ -70,6 +75,7 @@ constructor(
     @ApplicationContext private val context: Context,
     private val source: PipeAudioSource,
     private val saved: SavedPlaylists,
+    private val equalizer: Equalizer,
 ) : Player.Listener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val player by lazy {
@@ -77,7 +83,18 @@ constructor(
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
-        ExoPlayer.Builder(context).build().also {
+        val renderers =
+            object : DefaultRenderersFactory(context) {
+                override fun buildAudioSink(
+                    context: Context,
+                    enableFloatOutput: Boolean,
+                    enableAudioOutputPlaybackParams: Boolean,
+                ): AudioSink =
+                    DefaultAudioSink.Builder(context)
+                        .setAudioProcessors(arrayOf(EqualizerAudioProcessor(equalizer)))
+                        .build()
+            }
+        ExoPlayer.Builder(context, renderers).build().also {
             it.setAudioAttributes(attributes, true)
             it.setHandleAudioBecomingNoisy(true)
             it.setWakeMode(C.WAKE_MODE_NETWORK)
@@ -101,6 +118,16 @@ constructor(
     fun yieldToLocal() {
         _active.value = false
         pause()
+    }
+
+    /** Shows the local mini player without interrupting anything. */
+    fun showLocal() {
+        _active.value = false
+    }
+
+    /** Brings the online mini player back, if it has a track. */
+    fun showOnline() {
+        if (state.value.track != null) _active.value = true
     }
 
     fun toggleRepeat() {

@@ -17,6 +17,7 @@
 
 package com.reyisagod.rauxio.discover
 
+import kotlinx.coroutines.launch
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.MenuItem
@@ -86,6 +87,15 @@ class DiscoverDetailFragment : ViewBindingFragment<FragmentDetailBinding>() {
             }
             setOnMenuItemClickListener(::onMenu)
         }
+        val follow =
+            binding.detailNormalToolbar.menu.add(R.string.lbl_discover_follow).apply {
+                isVisible = false
+                setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                setOnMenuItemClickListener {
+                    detailModel.toggleFollow { model.refreshArtists() }
+                    true
+                }
+            }
         // As on the library screens, the title appears once the header has scrolled away.
         val listener =
             AppBarLayout.OnOffsetChangedListener { appbar, offset ->
@@ -101,9 +111,16 @@ class DiscoverDetailFragment : ViewBindingFragment<FragmentDetailBinding>() {
         binding.detailRecycler.layoutManager = LinearLayoutManager(requireContext())
         binding.detailRecycler.adapter = adapter
 
+        viewLifecycleOwner.lifecycleScope.launch {
+            model.player.state.collect { adapter.setPlayingTrack(it.track?.uri) }
+        }
         detailModel.load(uri, args.getBoolean("library"))
         collectImmediately(detailModel.detail) { detail ->
             binding.detailType.setText(detail.type)
+            follow.isVisible = detail.followed != null
+            follow.setTitle(
+                if (detail.followed == true) R.string.lbl_discover_unfollow
+                else R.string.lbl_discover_follow)
             binding.detailInfo.text =
                 if (detail.status == null) {
                     resources.getQuantityString(

@@ -17,6 +17,7 @@
 
 package com.reyisagod.rauxio.discover
 
+import kotlinx.coroutines.launch
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.inputmethod.InputMethodManager
@@ -66,13 +67,29 @@ class DiscoverSearchFragment : ViewBindingFragment<FragmentSearchBinding>() {
                 keyboard.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
             }
         }
-        collectImmediately(model.results) { results ->
+        viewLifecycleOwner.lifecycleScope.launch {
+            model.player.state.collect { adapter.setPlayingTrack(it.track?.uri) }
+        }
+        collectImmediately(model.results, model.artistResults) { results, artists ->
             val tracks = results.orEmpty()
             adapter.submit(
                 if (results == null) {
                     listOf(DiscoverRow.Text(getString(R.string.err_discover_search)))
                 } else {
-                    tracks.mapIndexed { i, track ->
+                    val shelf =
+                        if (artists.isEmpty()) emptyList()
+                        else
+                            listOf(
+                                DiscoverRow.Text(getString(R.string.lbl_artists), heading = true),
+                                DiscoverRow.Shelf(
+                                    artists.map { artist ->
+                                        Card(artist.title, artist.subtitle, artist.imageUrl) {
+                                            keyboard.hideSoftInputFromWindow(
+                                                binding.root.windowToken, 0)
+                                            openDetail(artist.uri, artist.title, artist.imageUrl)
+                                        }
+                                    }))
+                    shelf + tracks.mapIndexed { i, track ->
                         DiscoverRow.Song(
                             track,
                             track.artists.joinToString(),

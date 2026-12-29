@@ -361,7 +361,7 @@
     <string name="set_reindex_desc">Reload the music library, using cached tags when possible</string>
     <!-- Different from "Reload music" -->
     <string name="set_metadata">Add metadata and covers</string>
-    <string name="set_metadata_desc">For downloaded songs in the Music folder, fill in artist, album, year and cover art</string>
+    <string name="set_metadata_desc">Fill in missing artist, album, year and cover art for MP3 files</string>
     <string name="lng_metadata_running">Adding metadata and covers…</string>
     <string name="fmt_metadata_done">Metadata updated for %1$d songs (%2$d skipped, %3$d failed)</string>
     <string name="set_rescan">Rescan music</string>
@@ -570,5 +570,93 @@
     <string name="err_recognize">Recognition failed. Check your connection and try again</string>
     <string name="err_recognize_permission">Microphone permission is needed to recognize songs</string>
     <string name="lbl_discover_save">Add to Playlists tab</string>
+    <string name="lbl_discover_follow">Follow</string>
+    <string name="lbl_discover_unfollow">Unfollow</string>
+    <string name="lbl_discover_followed">Followed artists</string>
+    <string name="lbl_discover_artist">Go to artist</string>
     <string name="lbl_discover_popular">Popular</string>
+    <string name="set_key_blocked_languages" translatable="false">rauxio_blocked_languages</string>
+    <string name="set_key_blocked_regions" translatable="false">rauxio_blocked_regions</string>
+    <string name="set_blocked_languages">Hidden languages</string>
+    <string name="set_blocked_regions">Hidden regions</string>
+    <string name="set_blocked_desc">Hide from Discover and its search. Best guess: some songs may get through</string>
+    <string name="lbl_share_spotify">Share to Spotify users</string>
+    <string name="lng_share_matching">Finding your songs on Spotify…</string>
+    <string name="lng_share_missed">Songs not found on Spotify: %d</string>
+    <string name="err_share">Could not create the Spotify playlist</string>
+    <string-array name="blocked_language_names" translatable="false">
+        <item>Korean</item>
+        <item>Japanese</item>
+        <item>Chinese</item>
+        <item>Hindi</item>
+        <item>Punjabi</item>
+        <item>Tamil</item>
+        <item>Telugu</item>
+        <item>Arabic</item>
+        <item>Hebrew</item>
+        <item>Russian</item>
+        <item>Thai</item>
+        <item>Spanish</item>
+        <item>Portuguese</item>
+        <item>French</item>
+        <item>German</item>
+        <item>Italian</item>
+        <item>Turkish</item>
+    </string-array>
+    <string-array name="blocked_language_values" translatable="false">
+        <item>ko</item>
+        <item>ja</item>
+        <item>zh</item>
+        <item>hi</item>
+        <item>pa</item>
+        <item>ta</item>
+        <item>te</item>
+        <item>ar</item>
+        <item>he</item>
+        <item>ru</item>
+        <item>th</item>
+        <item>es</item>
+        <item>pt</item>
+        <item>fr</item>
+        <item>de</item>
+        <item>it</item>
+        <item>tr</item>
+    </string-array>
+    <string-array name="blocked_region_names" translatable="false">
+        <item>Africa</item>
+        <item>Latin America and Caribbean</item>
+        <item>East Asia</item>
+        <item>Southeast Asia</item>
+        <item>South Asia</item>
+        <item>Middle East and North Africa</item>
+        <item>Europe</item>
+        <item>US and Canada</item>
+        <item>Australia and New Zealand</item>
+    </string-array>
+    <string-array name="blocked_region_values" translatable="false">
+        <item>africa</item>
+        <item>latin</item>
+        <item>east_asia</item>
+        <item>southeast_asia</item>
+        <item>south_asia</item>
+        <item>middle_east</item>
+        <item>europe</item>
+        <item>north_america</item>
+        <item>oceania</item>
+    </string-array>
+    <string name="lbl_eq_enabled">Use equalizer</string>
+    <string name="lbl_eq_save">Save preset</string>
+    <string name="lbl_eq_presets">My presets</string>
+    <string name="lbl_eq_load">Load</string>
+    <string name="lbl_eq_reset">Reset sliders</string>
+    <string name="lbl_eq_preset_name">Preset name</string>
+    <string name="lng_eq_no_presets">No saved presets yet</string>
+    <string name="lbl_eq_iem_section">IEM target</string>
+    <string name="lng_eq_iem_section">Based on crinacle’s 711 measurements, via AutoEq. Applied on top of the sliders.</string>
+    <string name="lbl_eq_choose_iem">Choose your IEM</string>
+    <string name="lbl_eq_choose_target">Choose a target</string>
+    <string name="lbl_eq_other_iem">Sound like another IEM…</string>
+    <string name="lbl_eq_remove_correction">Remove IEM correction</string>
+    <string name="lng_eq_applied">IEM correction applied</string>
+    <string name="err_eq_download">Could not download IEM data</string>
 </resources>

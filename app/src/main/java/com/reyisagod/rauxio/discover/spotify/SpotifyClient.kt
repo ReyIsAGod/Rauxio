@@ -18,6 +18,7 @@
 
 package com.reyisagod.rauxio.discover.spotify
 
+import kotlinx.coroutines.flow.MutableSharedFlow
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -45,6 +46,8 @@ class SpotifyClient @Inject constructor(private val store: SpotifyStore) {
 
     private val mutex = Mutex()
     private var token: Token? = null
+
+    val likeChanges = MutableSharedFlow<Pair<String, Boolean>>(extraBufferCapacity = 8)
 
     val isSignedIn: Boolean
         get() = store.cookie != null
@@ -136,6 +139,7 @@ class SpotifyClient @Inject constructor(private val store: SpotifyStore) {
                 query("applyCurations", UNLIKE_HASH, JSONObject().put("input", input))
             }
         SpotifyParser.requireSuccess(response)
+        likeChanges.tryEmit(uri to liked)
     }
 
     suspend fun addToPlaylist(playlistUri: String, trackUri: String) = io {
@@ -147,9 +151,86 @@ class SpotifyClient @Inject constructor(private val store: SpotifyStore) {
         SpotifyParser.requireSuccess(query("addToPlaylist", ADD_HASH, variables))
     }
 
+    suspend fun playlistName(uri: String): String = io {
+        val variables = JSONObject()
+            .put("uri", uri)
+            .put("offset", 0)
+            .put("limit", 1)
+            .put("enableWatchFeedEntrypoint", true)
+        JSONObject(query("fetchPlaylist", PLAYLIST_HASH, variables))
+            .getJSONObject("data").getJSONObject("playlistV2").getString("name")
+    }
+
+    /** Creates a playlist holding the given tracks and returns its URI. */
+    suspend fun createPlaylist(name: String, trackUris: List<String>): String = io {
+        val attributes = JSONObject()
+            .put("newAttributes", JSONObject().put("values", JSONObject().put("name", name)))
+        val operation = JSONObject()
+            .put("kind", "UPDATE_LIST_ATTRIBUTES")
+            .put("updateListAttributes", attributes)
+        val response = request(
+            CREATE_URL,
+            mapOf(
+                "Authorization" to "Bearer ${accessToken()}",
+                "Content-Type" to "application/json",
+                "Accept" to "application/json",
+            ),
+            JSONObject().put("ops", JSONArray().put(operation)).toString(),
+        )
+        val uri = JSONObject(response).getString("uri")
+        for (batch in trackUris.chunked(100)) {
+            val position = JSONObject()
+                .put("moveType", "BOTTOM_OF_PLAYLIST")
+                .put("fromUid", JSONObject.NULL)
+            val variables = JSONObject()
+                .put("playlistItemUris", JSONArray(batch))
+                .put("playlistUri", uri)
+                .put("newPosition", position)
+            SpotifyParser.requireSuccess(query("addToPlaylist", ADD_HASH, variables))
+        }
+        // Keeps it in the sender's own library too.
+        val library = JSONObject().put("uris", JSONArray().put(uri))
+        SpotifyParser.requireSuccess(query("addToLibrary", LIKE_HASH, library))
+        uri
+    }
+
     suspend fun artist(uri: String) = io {
         val variables = JSONObject().put("uri", uri).put("locale", "").put("preReleaseV2", false)
         SpotifyParser.artist(query("queryArtistOverview", ARTIST_HASH, variables))
+    }
+
+    suspend fun searchArtists(term: String): List<HomeItem> = io {
+        val variables = JSONObject()
+            .put("searchTerm", term)
+            .put("offset", 0)
+            .put("limit", 10)
+            .put("includePreReleases", false)
+            .put("numberOfTopResults", 20)
+            .put("includeAudiobooks", true)
+            .put("includeAuthors", false)
+        SpotifyParser.searchArtists(query("searchArtists", SEARCH_ARTISTS_HASH, variables))
+    }
+
+    suspend fun followedArtists(): List<HomeItem> = io {
+        paginate { offset ->
+            val variables = JSONObject()
+                .put("filters", JSONArray().put("Artists"))
+                .put("textFilter", "")
+                .put("features", JSONArray())
+                .put("limit", PAGE_SIZE)
+                .put("offset", offset)
+                .put("flatten", true)
+                .put("expandedFolders", JSONArray())
+                .put("includeFoldersWhenFlattening", true)
+            SpotifyParser.followedArtists(query("libraryV3", LIBRARY_HASH, variables))
+        }
+    }
+
+    suspend fun setFollowed(uri: String, followed: Boolean) = io {
+        // Following is the same mutation pair that the plugin uses for artists.
+        val operation = if (followed) "addToLibrary" else "removeFromLibrary"
+        val variables = JSONObject().put("uris", JSONArray().put(uri))
+        SpotifyParser.requireSuccess(query(operation, LIKE_HASH, variables))
     }
 
     suspend fun search(term: String): List<SpotifyTrack> = io {
@@ -261,6 +342,8 @@ class SpotifyClient @Inject constructor(private val store: SpotifyStore) {
 
     private companion object {
         const val PAGE_SIZE = 50
+        const val CREATE_URL = "https://spclient.wg.spotify.com/playlist/v2/playlist?format=json"
+        const val SEARCH_ARTISTS_HASH = "0e6f9020a66fe15b93b3bb5c7e6484d1d8cb3775963996eaede72bac4d97e909"
         const val ARTIST_HASH = "7f86ff63e38c24973a2842b672abe44c910c1973978dc8a4a0cb648edef34527"
         const val IS_LIKED_HASH = "e4ed1f91a2cc5415befedb85acf8671dc1a4bf3ca1a5b945a6386101a22e28a6"
         const val LIKE_HASH = "a3c1ff58e6a36fec5fe1e3a193dc95d9071d96b9ba53c5ba9c1494fb1ee73915"

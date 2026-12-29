@@ -18,6 +18,9 @@
 package com.reyisagod.rauxio.discover
 
 
+import com.reyisagod.rauxio.music.resolve
+import android.content.SharedPreferences
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -51,8 +54,8 @@ sealed interface DiscoverContent {
         val greeting: String,
         val playlists: List<SpotifyPlaylist>,
         val sections: List<HomeSection>,
+        val artists: List<HomeItem> = emptyList(),
     ) : DiscoverContent
-    data class Matches(val items: List<Match>) : DiscoverContent
 }
 
 @HiltViewModel
@@ -63,6 +66,7 @@ constructor(
     val player: DiscoverPlayer,
     private val library: SavedPlaylists,
     private val recognizer: SongRecognizer,
+    private val filter: DiscoverFilter,
     private val downloader: TrackDownloader,
     private val music: MusicRepository,
 ) : ViewModel() {
@@ -71,12 +75,20 @@ constructor(
     val message = _message.asStateFlow()
     private val _content = MutableStateFlow<DiscoverContent>(DiscoverContent.SignedOut)
     val content = _content.asStateFlow()
+    private val _liked = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    /** Which of the tracks looked at so far are in Liked Songs. */
+    val liked = _liked.asStateFlow()
     private var job: Job? = null
+
+    init {
+        viewModelScope.launch {
+            client.likeChanges.collect { (uri, liked) -> _liked.value += uri to liked }
+        }
+    }
 
     /** Picks up sign-in and sign-out that happened on other screens. */
     fun refresh() {
         // Recognition results do not depend on being signed in to Spotify.
-        if (_content.value is DiscoverContent.Matches) return
         if (!client.isSignedIn) {
             job?.cancel()
             _content.value = DiscoverContent.SignedOut
@@ -91,10 +103,15 @@ constructor(
         val playlists = attempt { client.playlists() }
         val feed = attempt { client.home() }
         if (playlists.isFailure && feed.isFailure) playlists.getOrThrow()
+        val sections =
+            feed.getOrNull()?.sections.orEmpty()
+                .map { it.copy(items = filter.items(it.items)) }
+                .filter { it.items.isNotEmpty() }
         DiscoverContent.Home(
             feed.getOrNull()?.greeting.orEmpty(),
             playlists.getOrDefault(emptyList()),
-            feed.getOrNull()?.sections.orEmpty())
+            sections,
+            attempt { client.followedArtists() }.getOrDefault(emptyList()))
     }
 
     private suspend fun <T> attempt(block: suspend () -> T): Result<T> =
@@ -126,9 +143,6 @@ constructor(
     /** The track whose options sheet is open. */
     var menuTrack: SpotifyTrack? = null
 
-    private val _liked = MutableStateFlow<Map<String, Boolean>>(emptyMap())
-    /** Which of the tracks looked at so far are in Liked Songs. */
-    val liked = _liked.asStateFlow()
 
     fun checkLiked(uri: String) {
         if (!client.isSignedIn) return
@@ -213,8 +227,7 @@ constructor(
                 if (matches.isEmpty()) {
                     _message.value = R.string.lng_recognize_none
                 } else {
-                    job?.cancel()
-                    _content.value = DiscoverContent.Matches(matches)
+                    _matches.value = matches
                     _found.value = true
                 }
             } catch (e: IOException) {
@@ -245,6 +258,95 @@ constructor(
         }
     }
 
+    private val _matches = MutableStateFlow<List<Match>>(emptyList())
+    val matches = _matches.asStateFlow()
+
+    private var lastQuery = ""
+    // Held in a field, as SharedPreferences only keeps a weak reference to listeners.
+    private val filterListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key in filter.keys && client.isSignedIn) {
+                showHome()
+                search(lastQuery)
+            }
+        }
+
+    init {
+        filter.preferences.registerOnSharedPreferenceChangeListener(filterListener)
+    }
+
+    override fun onCleared() {
+        filter.preferences.unregisterOnSharedPreferenceChangeListener(filterListener)
+    }
+
+    data class Shared(val name: String, val url: String, val missed: Int)
+
+    private val _shared = MutableStateFlow<Shared?>(null)
+    val shared = _shared.asStateFlow()
+    private var shareJob: Job? = null
+
+    fun consumeShared() {
+        _shared.value = null
+    }
+
+    /** Recreates a local playlist on Spotify so that its link can be sent to anyone. */
+    fun shareToSpotify(context: Context, playlist: Playlist) {
+        if (shareJob?.isActive == true) return
+        if (!client.isSignedIn) {
+            _message.value = R.string.lbl_discover_connect
+            return
+        }
+        val name = playlist.name.resolve(context)
+        val songs =
+            playlist.songs.map { song ->
+                Triple(
+                    song.name.resolve(context),
+                    song.artists.map { it.name.resolve(context) },
+                    song.durationMs / 1000)
+            }
+        _message.value = R.string.lng_share_matching
+        shareJob = viewModelScope.launch {
+            try {
+                val uris =
+                    songs.mapNotNull { (title, artists, duration) ->
+                        val found = client.search("$title ${artists.firstOrNull().orEmpty()}")
+                        val candidates =
+                            found.map {
+                                Candidate(
+                                    it.uri, it.title, it.artists.joinToString(" "), it.durationSecs)
+                            }
+                        TrackMatcher.best(title, artists, duration, candidates)?.url
+                    }
+                if (uris.isEmpty()) {
+                    _message.value = R.string.err_share
+                    return@launch
+                }
+                val uri = client.createPlaylist(name, uris)
+                _shared.value =
+                    Shared(
+                        name,
+                        "https://open.spotify.com/playlist/" + uri.substringAfterLast(':'),
+                        songs.size - uris.size)
+            } catch (e: IOException) {
+                L.e("Could not share playlist: ${e.message}")
+                _message.value = R.string.err_share
+            }
+        }
+    }
+
+    /** Saves a playlist that someone sent, as saving one from Discover does. */
+    fun importShared(id: String) {
+        if (!client.isSignedIn) {
+            _message.value = R.string.lbl_discover_connect
+            return
+        }
+        viewModelScope.launch {
+            val uri = "spotify:playlist:$id"
+            val name = attemptAction { client.playlistName(uri) } ?: return@launch
+            save(SpotifyPlaylist(uri, name, null))
+        }
+    }
+
     fun stopListening() {
         listenJob?.cancel()
         _listening.value = false
@@ -262,6 +364,37 @@ constructor(
         _message.value = null
     }
 
+    private val _artistResults = MutableStateFlow<List<HomeItem>>(emptyList())
+    val artistResults = _artistResults.asStateFlow()
+
+    /** Updates the home shelf after following or unfollowing. */
+    fun refreshArtists() {
+        viewModelScope.launch {
+            val artists =
+                try {
+                    client.followedArtists()
+                } catch (e: IOException) {
+                    return@launch
+                }
+            val home = _content.value as? DiscoverContent.Home ?: return@launch
+            _content.value = home.copy(artists = artists)
+        }
+    }
+
+    /** Finds the artist page for a name, as tracks only carry artist names. */
+    fun findArtist(name: String, onFound: (HomeItem) -> Unit) {
+        viewModelScope.launch {
+            val found =
+                try {
+                    client.searchArtists(name)
+                } catch (e: IOException) {
+                    emptyList()
+                }
+            val artist = found.firstOrNull { it.title.equals(name, ignoreCase = true) }
+            if (artist != null) onFound(artist) else _message.value = R.string.err_discover_search
+        }
+    }
+
     private val _results = MutableStateFlow<List<SpotifyTrack>?>(emptyList())
     /** Search results. Null means that the search failed. */
     val results = _results.asStateFlow()
@@ -271,12 +404,18 @@ constructor(
         searchJob?.cancel()
         if (query.isBlank() || !client.isSignedIn) {
             _results.value = emptyList()
+            _artistResults.value = emptyList()
             return
         }
         searchJob = viewModelScope.launch {
             // Wait for typing to pause rather than sending a request per letter.
             delay(400)
-            _results.value = attempt { client.search(query.trim()) }.getOrNull()
+            lastQuery = query
+            _results.value =
+                attempt { filter.tracks(client.search(query.trim())) }.getOrNull()
+            _artistResults.value =
+                attempt { filter.items(client.searchArtists(query.trim())) }
+                    .getOrDefault(emptyList())
         }
     }
 

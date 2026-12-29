@@ -18,6 +18,9 @@
  
 package com.reyisagod.rauxio.playback
 
+import com.reyisagod.rauxio.util.onHorizontalSwipe
+import com.reyisagod.rauxio.discover.DiscoverViewModel
+import com.reyisagod.rauxio.util.setGoldTitle
 import android.os.Bundle
 import android.view.LayoutInflater
 import androidx.fragment.app.activityViewModels
@@ -44,6 +47,7 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
     private var goldProgressDrawable: GoldProgressDrawable? = null
 
     private val playbackModel: PlaybackViewModel by activityViewModels()
+    private val discoverModel: DiscoverViewModel by activityViewModels()
     private val detailModel: DetailViewModel by activityViewModels()
 
     override fun onCreateBinding(inflater: LayoutInflater) =
@@ -63,6 +67,8 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
                 true
             }
         }
+
+        binding.root.onHorizontalSwipe(onRight = { discoverModel.player.showOnline() })
 
         // Set up marquee on song information
         binding.playbackSong.isSelected = true
@@ -110,6 +116,7 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
         val binding = requireBinding()
         binding.playbackCover.bind(song)
         binding.playbackSong.text = song.name.resolve(context)
+        binding.playbackSong.setGoldTitle(true)
         binding.playbackInfo.text = song.artists.resolveNames(context)
         binding.playbackProgressBar.max = song.durationMs.msToDs().toInt()
         updateGoldFraction(binding)

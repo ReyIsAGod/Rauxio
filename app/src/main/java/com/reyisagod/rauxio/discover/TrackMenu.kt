@@ -82,6 +82,11 @@ class TrackMenuDialogFragment : ViewBindingBottomSheetDialogFragment<DialogMenuB
             (0 until menu.size())
                 .map { menu.getItem(it) }
                 .filter { onSpotify || it.itemId !in spotifyOnly }
+                // The player sheet sits outside the navigation graph that holds artist pages.
+                .filter {
+                    it.itemId != R.id.action_artist ||
+                        (onSpotify && parentFragment !is DiscoverPanelFragment)
+                }
         val adapter =
             MenuItemAdapter(
                 object : ClickableListListener<MenuItem> {
@@ -117,6 +122,13 @@ class TrackMenuDialogFragment : ViewBindingBottomSheetDialogFragment<DialogMenuB
             R.id.action_download -> model.download(track)
             // Outlives this sheet, so it runs on the activity.
             R.id.action_playlist_add -> pickPlaylist(requireActivity(), model, track)
+            R.id.action_artist -> {
+                val page = requireParentFragment()
+                val name = track.artists.firstOrNull() ?: return
+                model.findArtist(name) {
+                    if (page.isResumed) page.openDetail(it.uri, it.title, it.imageUrl)
+                }
+            }
             R.id.action_like -> model.toggleLike(track.uri)
             R.id.action_share -> {
                 val link = "https://open.spotify.com/track/" + track.uri.substringAfterLast(':')

@@ -18,6 +18,8 @@
  
 package com.reyisagod.rauxio.playback.service
 
+import com.reyisagod.rauxio.equalizer.EqualizerAudioProcessor
+import com.reyisagod.rauxio.equalizer.Equalizer
 import android.content.Context
 import android.content.Intent
 import android.media.audiofx.AudioEffect
@@ -658,13 +660,14 @@ class ExoPlaybackStateHolder(
         private val commandFactory: PlaybackCommand.Factory,
         private val mediaSourceFactory: MediaSource.Factory,
         private val replayGainProcessor: ReplayGainAudioProcessor,
+        private val equalizer: Equalizer,
         private val musicRepository: MusicRepository,
         private val imageSettings: ImageSettings,
     ) {
         fun create(): ExoPlaybackStateHolder {
             val audioSink =
                 DefaultAudioSink.Builder(context)
-                    .setAudioProcessors(arrayOf(replayGainProcessor))
+                    .setAudioProcessors(arrayOf(replayGainProcessor, EqualizerAudioProcessor(equalizer)))
                     .build()
             // Since Auxio is a music player, only specify an audio renderer to save
             // battery/apk size/cache size

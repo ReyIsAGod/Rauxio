@@ -18,6 +18,7 @@
  
 package com.reyisagod.rauxio.list.menu
 
+import com.reyisagod.rauxio.discover.DiscoverViewModel
 import android.view.MenuItem
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
@@ -301,6 +302,7 @@ class GenreMenuDialogFragment : MenuDialogFragment<Menu.ForGenre>() {
  */
 @AndroidEntryPoint
 class PlaylistMenuDialogFragment : MenuDialogFragment<Menu.ForPlaylist>() {
+    private val discoverModel: DiscoverViewModel by activityViewModels()
     override val menuModel: MenuViewModel by viewModels()
     override val listModel: ListViewModel by activityViewModels()
     private val detailModel: DetailViewModel by activityViewModels()
@@ -322,6 +324,7 @@ class PlaylistMenuDialogFragment : MenuDialogFragment<Menu.ForPlaylist>() {
                 R.id.action_queue_add,
                 R.id.action_playlist_add,
                 R.id.action_export,
+                R.id.action_share_spotify,
                 R.id.action_share,
             )
         } else {
@@ -358,6 +361,8 @@ class PlaylistMenuDialogFragment : MenuDialogFragment<Menu.ForPlaylist>() {
             R.id.action_import -> musicModel.importPlaylist(target = menu.playlist)
             R.id.action_export -> musicModel.exportPlaylist(menu.playlist)
             R.id.action_delete -> musicModel.deletePlaylist(menu.playlist)
+            R.id.action_share_spotify ->
+                discoverModel.shareToSpotify(requireContext(), menu.playlist)
             R.id.action_share -> requireContext().share(menu.playlist)
             else -> error("Unexpected menu item $item")
         }

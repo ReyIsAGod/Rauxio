@@ -256,6 +256,7 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
         val pager = requireBinding().homePager
         pager.currentItem = (pager.adapter?.itemCount ?: 1) - 1
         discoverModel.consumeFound()
+        findNavController().navigateSafe(HomeFragmentDirections.discoverMatches())
     }
 
     override fun onMenuItemClick(item: MenuItem): Boolean {

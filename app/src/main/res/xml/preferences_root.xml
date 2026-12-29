@@ -56,6 +56,20 @@
             app:summary="@string/set_metadata_desc"
             app:title="@string/set_metadata" />
 
+        <MultiSelectListPreference
+            app:key="@string/set_key_blocked_languages"
+            app:title="@string/set_blocked_languages"
+            app:summary="@string/set_blocked_desc"
+            app:entries="@array/blocked_language_names"
+            app:entryValues="@array/blocked_language_values" />
+
+        <MultiSelectListPreference
+            app:key="@string/set_key_blocked_regions"
+            app:title="@string/set_blocked_regions"
+            app:summary="@string/set_blocked_desc"
+            app:entries="@array/blocked_region_names"
+            app:entryValues="@array/blocked_region_values" />
+
     </PreferenceCategory>
 
 </PreferenceScreen>

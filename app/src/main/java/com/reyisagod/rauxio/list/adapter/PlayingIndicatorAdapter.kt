@@ -18,6 +18,9 @@
  
 package com.reyisagod.rauxio.list.adapter
 
+import com.reyisagod.rauxio.util.setGoldTitle
+import com.reyisagod.rauxio.R
+import android.widget.TextView
 import android.view.View
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
@@ -41,7 +44,10 @@ abstract class PlayingIndicatorAdapter<T, VH : RecyclerView.ViewHolder>(
     override fun onBindViewHolder(holder: VH, position: Int, payloads: List<Any>) {
         // Only try to update the playing indicator if the ViewHolder supports it
         if (holder is ViewHolder) {
-            holder.updatePlayingIndicator(getItem(position) == currentItem, isPlaying)
+            val active = getItem(position) == currentItem
+            holder.updatePlayingIndicator(active, isPlaying)
+            holder.itemView.findViewById<TextView>(R.id.song_name)?.setGoldTitle(active)
+            holder.itemView.findViewById<TextView>(R.id.parent_name)?.setGoldTitle(active)
         }
 
         if (payloads.isEmpty()) {
