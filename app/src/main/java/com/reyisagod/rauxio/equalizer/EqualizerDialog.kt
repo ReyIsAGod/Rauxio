@@ -17,6 +17,7 @@
 
 package com.reyisagod.rauxio.equalizer
 
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import android.app.Dialog
 import android.os.Bundle
 import android.text.InputType
@@ -57,6 +58,7 @@ class EqualizerDialog : DialogFragment() {
     private val sliders = mutableListOf<Slider>()
     private lateinit var iemButton: MaterialButton
     private lateinit var targetButton: MaterialButton
+    private lateinit var loading: LinearProgressIndicator
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val night = resources.configuration.uiMode and 0x30 == 0x20
@@ -154,6 +156,12 @@ class EqualizerDialog : DialogFragment() {
         iemButton = button(equalizer.iem ?: getString(R.string.lbl_eq_choose_iem)) { chooseIem() }
         targetButton =
             button(equalizer.target ?: getString(R.string.lbl_eq_choose_target)) { chooseTarget() }
+        loading =
+            LinearProgressIndicator(context).apply {
+                isIndeterminate = true
+                visibility = View.GONE
+            }
+        body.addView(loading)
         body.addView(iemButton)
         body.addView(targetButton)
         body.addView(button(getString(R.string.lbl_eq_remove_correction)) { clearCorrection() })
@@ -255,10 +263,13 @@ class EqualizerDialog : DialogFragment() {
 
     private suspend fun <T> load(block: suspend () -> T): T? =
         try {
+            loading.visibility = View.VISIBLE
             block()
         } catch (e: IOException) {
             requireContext().showToast(R.string.err_eq_download)
             null
+        } finally {
+            loading.visibility = View.GONE
         }
 
     /** A searchable list, as there are well over a thousand IEMs. */

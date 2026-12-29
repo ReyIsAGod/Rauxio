@@ -85,10 +85,13 @@ class DiscoverPanelFragment :
                         }
                     }
             }
-            menu.add(R.string.lbl_equalizer).setOnMenuItemClickListener {
-                EqualizerDialog().show(childFragmentManager, "equalizer")
-                true
-            }
+            menu.add(R.string.lbl_equalizer)
+                .setIcon(R.drawable.ic_config_24)
+                .setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                .setOnMenuItemClickListener {
+                    EqualizerDialog().show(childFragmentManager, "equalizer")
+                    true
+                }
             menu.add(R.string.lbl_queue)
                 .setIcon(R.drawable.ic_song_24)
                 .setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)

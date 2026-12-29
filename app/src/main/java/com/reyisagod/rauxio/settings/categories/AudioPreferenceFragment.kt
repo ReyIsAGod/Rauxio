@@ -18,6 +18,10 @@
  
 package com.reyisagod.rauxio.settings.categories
 
+import com.reyisagod.rauxio.equalizer.EqualizerDialog
+import androidx.preference.Preference
+import android.view.View
+import android.os.Bundle
 import androidx.navigation.fragment.findNavController
 import com.reyisagod.rauxio.R
 import com.reyisagod.rauxio.settings.BasePreferenceFragment
@@ -30,6 +34,14 @@ import timber.log.Timber as L
  *
  */
 class AudioPreferenceFragment : BasePreferenceFragment(R.xml.preferences_audio) {
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        findPreference<Preference>("rauxio_equalizer")?.setOnPreferenceClickListener {
+            EqualizerDialog().show(childFragmentManager, "equalizer")
+            true
+        }
+    }
 
     override fun onOpenDialogPreference(preference: WrappedDialogPreference) {
         if (preference.key == getString(R.string.set_key_pre_amp)) {

@@ -18,6 +18,9 @@
  
 package com.reyisagod.rauxio.settings
 
+import com.reyisagod.rauxio.discover.DiscoverFilter
+import java.util.Locale
+import androidx.preference.MultiSelectListPreference
 import android.Manifest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.IntentSenderRequest
@@ -128,6 +131,20 @@ class RootPreferenceFragment : BasePreferenceFragment(R.xml.preferences_root) {
                     .navigateSafe(RootPreferenceFragmentDirections.musicLocationsSettings())
             }
         }
+    }
+
+    override fun onSetupPreference(preference: Preference) {
+        if (preference !is MultiSelectListPreference) return
+        val choices =
+            when (preference.key) {
+                getString(R.string.set_key_blocked_languages) ->
+                    DiscoverFilter.LANGUAGES.map { it.name to it.code }
+                getString(R.string.set_key_blocked_countries) ->
+                    Locale.getISOCountries().map { Locale("", it).displayCountry to it }
+                else -> return
+            }.sortedBy { it.first }
+        preference.entries = choices.map { it.first }.toTypedArray()
+        preference.entryValues = choices.map { it.second }.toTypedArray()
     }
 
     override fun onPreferenceTreeClick(preference: Preference): Boolean {

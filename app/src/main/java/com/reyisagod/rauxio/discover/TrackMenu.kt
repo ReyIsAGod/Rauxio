@@ -78,10 +78,13 @@ class TrackMenuDialogFragment : ViewBindingBottomSheetDialogFragment<DialogMenuB
         // Adding to a local playlist and downloading work for any track; liking/sharing
         // need a Spotify track.
         val spotifyOnly = listOf(R.id.action_like, R.id.action_share)
+        val inPlayer = parentFragment is DiscoverPanelFragment
         val items =
             (0 until menu.size())
                 .map { menu.getItem(it) }
                 .filter { onSpotify || it.itemId !in spotifyOnly }
+                // Following is offered from the player.
+                .filter { it.itemId != R.id.action_follow_artist || inPlayer }
                 // The player sheet sits outside the navigation graph that holds artist pages.
                 .filter {
                     it.itemId != R.id.action_artist ||
@@ -130,6 +133,7 @@ class TrackMenuDialogFragment : ViewBindingBottomSheetDialogFragment<DialogMenuB
                 }
             }
             R.id.action_like -> model.toggleLike(track)
+            R.id.action_follow_artist -> track.artists.firstOrNull()?.let(model::followArtist)
             R.id.action_share -> {
                 val link = "https://open.spotify.com/track/" + track.uri.substringAfterLast(':')
                 val intent =

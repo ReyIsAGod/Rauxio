@@ -18,6 +18,9 @@
  
 package com.reyisagod.rauxio.list.menu
 
+import com.reyisagod.rauxio.musikr.tag.Name
+import com.reyisagod.rauxio.discover.ArtistFollower
+import javax.inject.Inject
 import com.reyisagod.rauxio.discover.DiscoverViewModel
 import android.view.MenuItem
 import androidx.fragment.app.activityViewModels
@@ -58,6 +61,7 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
     private val musicModel: MusicViewModel by activityViewModels()
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val args: SongMenuDialogFragmentArgs by navArgs()
+    @Inject lateinit var artistFollower: ArtistFollower
 
     override val parcel
         get() = args.parcel
@@ -85,6 +89,10 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
 
     override fun onClick(item: MenuItem, menu: Menu.ForSong) {
         when (item.itemId) {
+            R.id.action_delete_device ->
+                DeleteSongDialog.newInstance(
+                        menu.song.uri, menu.song.name.resolve(requireContext()))
+                    .show(parentFragmentManager, "delete_song")
             R.id.action_play -> playbackModel.playExplicit(menu.song, menu.playWith)
             R.id.action_shuffle -> playbackModel.shuffleExplicit(menu.song, menu.playWith)
             R.id.action_play_next -> {
@@ -104,6 +112,10 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
             R.id.action_album_details -> detailModel.showAlbum(menu.song.album)
             R.id.action_share -> requireContext().share(menu.song)
             R.id.action_detail -> detailModel.showSong(menu.song)
+            R.id.action_follow_artist ->
+                (menu.song.artists.firstOrNull()?.name as? Name.Known)?.let {
+                    artistFollower.follow(it.raw)
+                }
             else -> error("Unexpected menu item selected $item")
         }
     }

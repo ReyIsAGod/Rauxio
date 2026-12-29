@@ -146,6 +146,9 @@ class DiscoverDetailFragment : ViewBindingFragment<FragmentDetailBinding>() {
             download.isVisible =
                 detail.tracks.isNotEmpty() &&
                     (uri.startsWith("spotify:playlist:") || uri.startsWith("spotify:album:"))
+            follow.setIcon(
+                if (detail.followed == true) R.drawable.ic_person_check_24
+                else R.drawable.ic_person_add_24)
             follow.setTitle(
                 if (detail.followed == true) R.string.lbl_discover_unfollow
                 else R.string.lbl_discover_follow)

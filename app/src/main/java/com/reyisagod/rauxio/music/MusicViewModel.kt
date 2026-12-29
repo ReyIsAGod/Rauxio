@@ -18,6 +18,7 @@
  
 package com.reyisagod.rauxio.music
 
+import com.reyisagod.rauxio.discover.PlaylistSync
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -51,7 +52,8 @@ import timber.log.Timber as L
 class MusicViewModel
 @Inject
 constructor(
-    @ApplicationContext context: Context,
+    @ApplicationContext private val context: Context,
+    private val playlistSync: PlaylistSync,
     private val listSettings: ListSettings,
     private val musicRepository: MusicRepository,
 ) : ViewModel(), MusicRepository.UpdateListener, MusicRepository.IndexingListener {
@@ -134,6 +136,7 @@ constructor(
             L.d("Creating $name with ${songs.size} songs]")
             viewModelScope.launch(Dispatchers.IO) {
                 musicRepository.createPlaylist(name, songs)
+                if (reason != PlaylistDecision.New.Reason.IMPORT) playlistSync.push(name, songs)
                 val message =
                     when (reason) {
                         PlaylistDecision.New.Reason.NEW -> PlaylistMessage.NewPlaylistSuccess
@@ -343,6 +346,7 @@ constructor(
             L.d("Adding ${songs.size} songs to $playlist")
             viewModelScope.launch(Dispatchers.IO) {
                 musicRepository.addToPlaylist(songs, playlist)
+                playlistSync.push(playlist.name.resolve(context), songs)
                 playlistMessage.put(PlaylistMessage.AddSuccess)
             }
         } else {

@@ -29,6 +29,15 @@
 
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="@string/lbl_equalizer">
+
+        <Preference
+            app:key="rauxio_equalizer"
+            app:title="@string/lbl_equalizer"
+            app:summary="@string/lng_eq_setting" />
+
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="@string/set_replay_gain">
 
         <com.reyisagod.rauxio.settings.ui.IntListPreference

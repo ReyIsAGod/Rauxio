@@ -45,10 +45,10 @@ import timber.log.Timber as L
 @Singleton
 class DiscoverFilter @Inject constructor(@ApplicationContext private val context: Context) {
     val preferences = PreferenceManager.getDefaultSharedPreferences(context)
-    private val countries = context.getSharedPreferences("artist_countries", Context.MODE_PRIVATE)
+    private val countries = context.getSharedPreferences("artist_info", Context.MODE_PRIVATE)
     private val mutex = Mutex()
 
-    val keys = setOf(context.getString(R.string.set_key_blocked_languages), context.getString(R.string.set_key_blocked_regions))
+    val keys = setOf(context.getString(R.string.set_key_blocked_languages), context.getString(R.string.set_key_blocked_countries))
 
     private fun blocked(key: Int) = preferences.getStringSet(context.getString(key), null).orEmpty()
 
@@ -69,17 +69,23 @@ class DiscoverFilter @Inject constructor(@ApplicationContext private val context
         artists: (T) -> List<String>
     ): List<T> {
         val languages = blocked(R.string.set_key_blocked_languages)
-        val regions = blocked(R.string.set_key_blocked_regions)
+        val regions = blocked(R.string.set_key_blocked_countries)
         if (languages.isEmpty() && regions.isEmpty()) return items
-        val blockedCountries =
-            languages.flatMap { COUNTRIES[it].orEmpty() }.toSet() +
-                regions.flatMap { REGIONS[it].orEmpty() }
+        val blockedCountries = languages.flatMap { COUNTRIES[it].orEmpty() }.toSet() + regions
+        // Songs written in Latin letters show no script, so also go by MusicBrainz's tags.
+        val tagWords = languages.flatMap { TAGS[it].orEmpty() }
         lookUp(items.flatMap(artists))
         return items.filterNot { item ->
             val names = artists(item)
             val words = "${text(item)} ${names.joinToString(" ")}"
             languages.any { SCRIPTS[it]?.containsMatchIn(words) == true } ||
-                names.any { countries.getString(it.lowercase(), "") in blockedCountries }
+                names.any { name ->
+                    val info = countries.getString(name.lowercase(), "").orEmpty()
+                    val country = info.substringBefore('|')
+                    val tags = info.substringAfter('|', "")
+                    val words = tags.split(';', ' ')
+                    country in blockedCountries || tagWords.any { it in words }
+                }
         }
     }
 
@@ -127,56 +133,101 @@ class DiscoverFilter @Inject constructor(@ApplicationContext private val context
             // Results come best first, so the first exact name wins.
             for (i in 0 until results.length()) {
                 val artist = results.getJSONObject(i)
-                found.putIfAbsent(artist.getString("name").lowercase(), artist.optString("country"))
+                val tags = artist.optJSONArray("tags")
+                val tagNames =
+                    (0 until (tags?.length() ?: 0)).joinToString(";") {
+                        tags!!.getJSONObject(it).optString("name").lowercase()
+                    }
+                found.putIfAbsent(
+                    artist.getString("name").lowercase(),
+                    "${artist.optString("country")}|$tagNames")
             }
             val edit = countries.edit()
             names.forEach { edit.putString(it, found[it].orEmpty()) }
             edit.apply()
         }
 
-    private companion object {
-        fun codes(list: String) = list.split(" ").toSet()
+    class Language(
+        val code: String,
+        val name: String,
+        val script: Regex?,
+        countryCodes: String,
+        extraTags: String
+    ) {
+        val countries = countryCodes.split(" ").filter { it.isNotEmpty() }.toSet()
+        val tags = (extraTags.split(";") + name.lowercase()).filter { it.isNotEmpty() }
+    }
 
-        val SCRIPTS =
-            mapOf(
-                "ko" to Regex("\\p{script=Hangul}"),
-                "ja" to Regex("[\\p{script=Hiragana}\\p{script=Katakana}]"),
-                "zh" to Regex("\\p{script=Han}"),
-                "hi" to Regex("\\p{script=Devanagari}"),
-                "pa" to Regex("\\p{script=Gurmukhi}"),
-                "ta" to Regex("\\p{script=Tamil}"),
-                "te" to Regex("\\p{script=Telugu}"),
-                "ar" to Regex("\\p{script=Arabic}"),
-                "he" to Regex("\\p{script=Hebrew}"),
-                "ru" to Regex("\\p{script=Cyrillic}"),
-                "th" to Regex("\\p{script=Thai}"))
+    companion object {
+        val LANGUAGES =
+            listOf(
+            Language("as", "Assamese", Regex("[\\p{script=Bengali}]"), "", ""),
+                Language("bn", "Bengali", Regex("[\\p{script=Bengali}]"), "BD", ""),
+                Language("brx", "Bodo", Regex("[\\p{script=Devanagari}]"), "", ""),
+                Language("doi", "Dogri", Regex("[\\p{script=Devanagari}]"), "", ""),
+                Language("gu", "Gujarati", Regex("[\\p{script=Gujarati}]"), "", ""),
+                Language("hi", "Hindi", Regex("[\\p{script=Devanagari}]"), "", "bollywood"),
+                Language("kn", "Kannada", Regex("[\\p{script=Kannada}]"), "", ""),
+                Language("ks", "Kashmiri", Regex("[\\p{script=Arabic}]"), "", ""),
+                Language("kok", "Konkani", Regex("[\\p{script=Devanagari}]"), "", ""),
+                Language("mai", "Maithili", Regex("[\\p{script=Devanagari}]"), "", ""),
+                Language("ml", "Malayalam", Regex("[\\p{script=Malayalam}]"), "", ""),
+                Language("mni", "Manipuri", Regex("[\\p{script=Meetei_Mayek}]"), "", "meitei"),
+                Language("mr", "Marathi", Regex("[\\p{script=Devanagari}]"), "", ""),
+                Language("ne", "Nepali", Regex("[\\p{script=Devanagari}]"), "NP", ""),
+                Language("or", "Odia", Regex("[\\p{script=Oriya}]"), "", "oriya"),
+                Language("pa", "Punjabi", Regex("[\\p{script=Gurmukhi}]"), "", "bhangra"),
+                Language("sa", "Sanskrit", Regex("[\\p{script=Devanagari}]"), "", ""),
+                Language("sat", "Santali", Regex("[\\p{script=Ol_Chiki}]"), "", ""),
+                Language("sd", "Sindhi", Regex("[\\p{script=Arabic}]"), "", ""),
+                Language("ta", "Tamil", Regex("[\\p{script=Tamil}]"), "", "kollywood"),
+                Language("te", "Telugu", Regex("[\\p{script=Telugu}]"), "", "tollywood"),
+                Language("ur", "Urdu", Regex("[\\p{script=Arabic}]"), "PK", ""),
+                Language("bho", "Bhojpuri", Regex("[\\p{script=Devanagari}]"), "", ""),
+                Language("bgc", "Haryanvi", Regex("[\\p{script=Devanagari}]"), "", ""),
+                Language("raj", "Rajasthani", Regex("[\\p{script=Devanagari}]"), "", ""),
+                Language("tcy", "Tulu", Regex("[\\p{script=Kannada}]"), "", ""),
+                Language("am", "Amharic", Regex("[\\p{script=Ethiopic}]"), "ET", ""),
+                Language("ar", "Arabic", Regex("[\\p{script=Arabic}]"), "EG SA AE MA DZ LB IQ JO SY TN KW", ""),
+                Language("hy", "Armenian", Regex("[\\p{script=Armenian}]"), "AM", ""),
+                Language("my", "Burmese", Regex("[\\p{script=Myanmar}]"), "MM", ""),
+                Language("zh", "Chinese", Regex("[\\p{script=Han}]"), "CN TW HK", "mandopop;cantopop"),
+                Language("cs", "Czech", null, "CZ", ""),
+                Language("da", "Danish", null, "DK", ""),
+                Language("nl", "Dutch", null, "NL", ""),
+                Language("en", "English", null, "US GB AU NZ CA IE", ""),
+                Language("fi", "Finnish", null, "FI", ""),
+                Language("fr", "French", null, "FR", ""),
+                Language("ka", "Georgian", Regex("[\\p{script=Georgian}]"), "GE", ""),
+                Language("de", "German", null, "DE AT", ""),
+                Language("el", "Greek", Regex("[\\p{script=Greek}]"), "GR CY", ""),
+                Language("he", "Hebrew", Regex("[\\p{script=Hebrew}]"), "IL", ""),
+                Language("hu", "Hungarian", null, "HU", ""),
+                Language("id", "Indonesian", null, "ID", ""),
+                Language("it", "Italian", null, "IT", ""),
+                Language("ja", "Japanese", Regex("[\\p{script=Hiragana}\\p{script=Katakana}]"), "JP", "j-pop"),
+                Language("km", "Khmer", Regex("[\\p{script=Khmer}]"), "KH", ""),
+                Language("ko", "Korean", Regex("[\\p{script=Hangul}]"), "KR", "k-pop"),
+                Language("lo", "Lao", Regex("[\\p{script=Lao}]"), "LA", ""),
+                Language("ms", "Malay", null, "MY", ""),
+                Language("no", "Norwegian", null, "NO", ""),
+                Language("fa", "Persian", null, "IR", ""),
+                Language("pl", "Polish", null, "PL", ""),
+                Language("pt", "Portuguese", null, "PT BR AO MZ", ""),
+                Language("ro", "Romanian", null, "RO", ""),
+                Language("ru", "Russian", Regex("[\\p{script=Cyrillic}]"), "RU BY", ""),
+                Language("si", "Sinhala", Regex("[\\p{script=Sinhala}]"), "LK", ""),
+                Language("es", "Spanish", null, "ES MX AR CO CL PE PR VE CU DO EC GT UY PY BO CR PA HN SV NI", ""),
+                Language("sw", "Swahili", null, "TZ KE", ""),
+                Language("sv", "Swedish", null, "SE", ""),
+                Language("tl", "Tagalog", null, "PH", "opm"),
+                Language("th", "Thai", Regex("[\\p{script=Thai}]"), "TH", ""),
+                Language("tr", "Turkish", null, "TR", ""),
+                Language("uk", "Ukrainian", null, "UA", ""),
+                Language("vi", "Vietnamese", null, "VN", "v-pop"))
 
-        val COUNTRIES =
-            mapOf(
-                "es" to codes("ES MX AR CO CL PE PR VE CU DO EC GT UY PY BO CR PA HN SV NI"),
-                "pt" to codes("PT BR AO MZ"),
-                "fr" to codes("FR"),
-                "de" to codes("DE AT"),
-                "it" to codes("IT"),
-                "tr" to codes("TR"),
-                "ko" to codes("KR"),
-                "ja" to codes("JP"),
-                "zh" to codes("CN TW HK"),
-                "ru" to codes("RU BY"),
-                "ar" to codes("EG SA AE MA DZ LB IQ JO SY TN KW"),
-                "he" to codes("IL"),
-                "th" to codes("TH"))
-
-        val REGIONS =
-            mapOf(
-                "africa" to codes("NG ZA GH KE TZ UG CD CI SN ML CM ET AO MZ ZW"),
-                "latin" to codes("MX AR BR CO CL PE PR VE CU DO EC GT UY PY BO CR PA HN SV NI JM"),
-                "east_asia" to codes("CN JP KR TW HK MN"),
-                "southeast_asia" to codes("ID PH TH VN MY SG MM KH"),
-                "south_asia" to codes("IN PK BD LK NP"),
-                "middle_east" to codes("EG SA AE IL IR IQ JO LB SY TR KW QA MA DZ TN"),
-                "europe" to codes("GB IE FR DE AT CH NL BE ES PT IT SE NO DK FI IS PL CZ SK HU RO BG GR RS HR UA RU BY EE LV LT"),
-                "north_america" to codes("US CA"),
-                "oceania" to codes("AU NZ"))
+        private val SCRIPTS = LANGUAGES.associate { it.code to it.script }
+        private val COUNTRIES = LANGUAGES.associate { it.code to it.countries }
+        private val TAGS = LANGUAGES.associate { it.code to it.tags }
     }
 }

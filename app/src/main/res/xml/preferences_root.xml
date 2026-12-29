@@ -51,6 +51,18 @@
             app:key="@string/set_key_spotify"
             app:title="@string/set_spotify" />
 
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="@string/set_key_playlist_sync"
+            app:summary="@string/set_playlist_sync_desc"
+            app:title="@string/set_playlist_sync" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="@string/set_key_wifi_only"
+            app:summary="@string/set_wifi_only_desc"
+            app:title="@string/set_wifi_only" />
+
         <Preference
             app:key="@string/set_key_metadata"
             app:summary="@string/set_metadata_desc"
@@ -59,16 +71,12 @@
         <MultiSelectListPreference
             app:key="@string/set_key_blocked_languages"
             app:title="@string/set_blocked_languages"
-            app:summary="@string/set_blocked_desc"
-            app:entries="@array/blocked_language_names"
-            app:entryValues="@array/blocked_language_values" />
+            app:summary="@string/set_blocked_desc" />
 
         <MultiSelectListPreference
-            app:key="@string/set_key_blocked_regions"
-            app:title="@string/set_blocked_regions"
-            app:summary="@string/set_blocked_desc"
-            app:entries="@array/blocked_region_names"
-            app:entryValues="@array/blocked_region_values" />
+            app:key="@string/set_key_blocked_countries"
+            app:title="@string/set_blocked_countries"
+            app:summary="@string/set_blocked_desc" />
 
     </PreferenceCategory>
 

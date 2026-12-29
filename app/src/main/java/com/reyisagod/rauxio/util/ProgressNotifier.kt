@@ -17,7 +17,6 @@
 
 package com.reyisagod.rauxio.util
 
-import android.app.PendingIntent
 import android.content.Context
 import android.widget.Toast
 import androidx.core.app.NotificationChannelCompat
@@ -43,15 +42,12 @@ class ProgressNotifier @Inject constructor(@ApplicationContext private val conte
         fun progress(text: String, done: Int = 0, total: Int = 0) =
             post(builder(text).setOngoing(true).setProgress(total, done, total == 0))
 
-        fun finish(text: String, onTap: PendingIntent? = null) {
-            val shown =
-                post(
-                    builder(text)
-                        .setContentIntent(onTap)
-                        .setAutoCancel(true)
-                        .setStyle(NotificationCompat.BigTextStyle().bigText(text)))
-            // Without notification permission, the result still has to reach the user.
-            if (!shown) Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+        /** The bar goes away and the outcome is a toast. */
+        /** The bar goes away and the outcome is a toast. */
+        /** The bar goes away and the outcome is a toast. */
+        fun finish(text: String) {
+            manager.cancel(id)
+            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
         }
 
         fun cancel() = manager.cancel(id)

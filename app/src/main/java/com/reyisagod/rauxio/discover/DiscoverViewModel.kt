@@ -79,6 +79,8 @@ constructor(
     private val downloadNotifier: DownloadNotifier,
     private val likedSync: LikedSync,
     private val music: MusicRepository,
+    private val playlistSync: PlaylistSync,
+    private val follower: ArtistFollower,
 ) : ViewModel() {
     val saved = library.playlists
     private val _message = MutableStateFlow<Int?>(null)
@@ -109,6 +111,12 @@ constructor(
             client.likeChanges.collect { (uri, liked) -> _liked.value += uri to liked }
         }
     }
+
+    init {
+        viewModelScope.launch { follower.changes.collect { refreshArtists() } }
+    }
+
+    fun followArtist(name: String) = follower.follow(name)
 
     /** Picks up sign-in and sign-out that happened on other screens. */
     fun refresh() {
@@ -270,16 +278,17 @@ constructor(
             if (ok) music.requestIndex(true)
             downloadNotifier.finished(label, if (ok) 1 else 0, 1, failed = if (ok) 0 else 1)
             _message.value =
-                if (ok) R.string.lng_discover_downloaded else R.string.err_discover_download
+                if (ok) R.string.lng_discover_downloaded else downloadError()
         } else {
             val song = downloader.downloadAndIndex(track, onBytes)
             if (song == null) {
                 downloadNotifier.finished(label, 0, 1, failed = 1)
-                _message.value = R.string.err_discover_download
+                _message.value = downloadError()
                 return
             }
             val current = music.library?.findPlaylist(playlist.uid) ?: playlist
             music.addToPlaylist(listOf(song), current)
+            playlistSync.push(current.name.resolve(appContext), track)
             downloadNotifier.finished(label, 1, 1, failed = 0)
             _message.value = R.string.lng_discover_added
         }
@@ -318,11 +327,15 @@ constructor(
         downloadNotifier.finished(title, downloaded, tracks.size, failed)
         _message.value =
             if (downloaded == 0) {
-                R.string.err_discover_download
+                downloadError()
             } else {
                 R.string.lng_discover_downloaded_batch
             }
     }
+
+    private fun downloadError() =
+        if (downloader.waitingForWifi) R.string.err_discover_wifi
+        else R.string.err_discover_download
 
     /** "Artist - Title" display label, matching [TrackDownloader]'s file naming. */
     private fun trackLabel(track: SpotifyTrack): String {

@@ -13,6 +13,8 @@
     <string name="set_key_reindex" translatable="false">auxio_reindex</string>
     <string name="set_key_rescan" translatable="false">auxio_rescan</string>
     <string name="set_key_observing" translatable="false">auxio_observing</string>
+    <string name="set_key_playlist_sync" translatable="false">auxio_playlist_sync</string>
+    <string name="set_key_wifi_only" translatable="false">auxio_download_wifi_only</string>
     <string name="set_key_spotify" translatable="false">auxio_spotify</string>
     <string name="set_key_metadata" translatable="false">auxio_add_metadata</string>
     <string name="set_key_music_dirs" translatable="false">auxio_music_dirs</string>

@@ -17,6 +17,8 @@
 
 package com.reyisagod.rauxio.discover
 
+import android.view.inputmethod.EditorInfo
+import android.view.KeyEvent
 import kotlinx.coroutines.launch
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -62,7 +64,18 @@ class DiscoverSearchFragment : ViewBindingFragment<FragmentSearchBinding>() {
         binding.searchEditText.apply {
             setHint(R.string.lbl_discover_search)
             addTextChangedListener { model.search(it?.toString().orEmpty()) }
+            setOnEditorActionListener { view, actionId, event ->
+                val enter = event?.keyCode == KeyEvent.KEYCODE_ENTER
+                if (actionId != EditorInfo.IME_ACTION_SEARCH && !enter) {
+                    return@setOnEditorActionListener false
+                }
+                keyboard.hideSoftInputFromWindow(view.windowToken, 0)
+                view.clearFocus()
+                true
+            }
             post {
+                // Coming back to earlier results must not reopen the keyboard.
+                if (!text.isNullOrEmpty()) return@post
                 requestFocus()
                 keyboard.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
             }

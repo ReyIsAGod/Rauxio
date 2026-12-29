@@ -528,6 +528,14 @@
         <item quantity="other">%d seconds</item>
     </plurals>
     <string name="set_online">Online</string>
+    <string name="set_playlist_sync">Sync local and Spotify playlists</string>
+    <string name="set_playlist_sync_desc">Songs added to a local playlist are also added to the Spotify playlist of the same name</string>
+    <string name="set_wifi_only">Download only over Wi-Fi</string>
+    <string name="set_wifi_only_desc">Do not download songs on mobile data</string>
+    <string name="err_discover_wifi">Connect to Wi-Fi to download</string>
+    <string name="lbl_follow_artist">Follow artist</string>
+    <string name="fmt_following">Following %s</string>
+    <string name="err_follow_artist">Could not follow artist</string>
     <string name="set_spotify">Spotify account</string>
     <string name="set_spotify_connect">Tap to sign in</string>
     <string name="set_spotify_disconnect">Signed in. Tap to disconnect</string>
@@ -579,74 +587,14 @@
     <string name="lbl_discover_artist">Go to artist</string>
     <string name="lbl_discover_popular">Popular</string>
     <string name="set_key_blocked_languages" translatable="false">rauxio_blocked_languages</string>
-    <string name="set_key_blocked_regions" translatable="false">rauxio_blocked_regions</string>
+    <string name="set_key_blocked_countries" translatable="false">rauxio_blocked_countries</string>
     <string name="set_blocked_languages">Hidden languages</string>
-    <string name="set_blocked_regions">Hidden regions</string>
+    <string name="set_blocked_countries">Hidden countries</string>
     <string name="set_blocked_desc">Hide from Discover and its search. Best guess: some songs may get through</string>
     <string name="lbl_share_spotify">Share to Spotify users</string>
     <string name="lng_share_matching">Finding your songs on Spotify…</string>
     <string name="lng_share_missed">Songs not found on Spotify: %d</string>
     <string name="err_share">Could not create the Spotify playlist</string>
-    <string-array name="blocked_language_names" translatable="false">
-        <item>Korean</item>
-        <item>Japanese</item>
-        <item>Chinese</item>
-        <item>Hindi</item>
-        <item>Punjabi</item>
-        <item>Tamil</item>
-        <item>Telugu</item>
-        <item>Arabic</item>
-        <item>Hebrew</item>
-        <item>Russian</item>
-        <item>Thai</item>
-        <item>Spanish</item>
-        <item>Portuguese</item>
-        <item>French</item>
-        <item>German</item>
-        <item>Italian</item>
-        <item>Turkish</item>
-    </string-array>
-    <string-array name="blocked_language_values" translatable="false">
-        <item>ko</item>
-        <item>ja</item>
-        <item>zh</item>
-        <item>hi</item>
-        <item>pa</item>
-        <item>ta</item>
-        <item>te</item>
-        <item>ar</item>
-        <item>he</item>
-        <item>ru</item>
-        <item>th</item>
-        <item>es</item>
-        <item>pt</item>
-        <item>fr</item>
-        <item>de</item>
-        <item>it</item>
-        <item>tr</item>
-    </string-array>
-    <string-array name="blocked_region_names" translatable="false">
-        <item>Africa</item>
-        <item>Latin America and Caribbean</item>
-        <item>East Asia</item>
-        <item>Southeast Asia</item>
-        <item>South Asia</item>
-        <item>Middle East and North Africa</item>
-        <item>Europe</item>
-        <item>US and Canada</item>
-        <item>Australia and New Zealand</item>
-    </string-array>
-    <string-array name="blocked_region_values" translatable="false">
-        <item>africa</item>
-        <item>latin</item>
-        <item>east_asia</item>
-        <item>southeast_asia</item>
-        <item>south_asia</item>
-        <item>middle_east</item>
-        <item>europe</item>
-        <item>north_america</item>
-        <item>oceania</item>
-    </string-array>
     <string name="lbl_eq_enabled">Use equalizer</string>
     <string name="lbl_eq_save">Save preset</string>
     <string name="lbl_eq_presets">My presets</string>
@@ -670,4 +618,9 @@
     <string name="fmt_share_failed">Could not create the Spotify playlist: %s</string>
     <string name="err_share_none">None of these songs were found on Spotify</string>
     <string name="lng_saving_playlist">Saving playlist…</string>
+    <string name="lbl_delete_device">Delete from device</string>
+    <string name="lng_delete_device">Permanently delete “%s” from this phone?</string>
+    <string name="lng_deleted">Song deleted</string>
+    <string name="err_delete">Could not delete the song</string>
+    <string name="lng_eq_setting">Sliders, presets and IEM target matching</string>
 </resources>

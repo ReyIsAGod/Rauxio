@@ -17,6 +17,10 @@
 
 package com.reyisagod.rauxio.discover
 
+import com.reyisagod.rauxio.R
+import androidx.preference.PreferenceManager
+import android.net.NetworkCapabilities
+import android.net.ConnectivityManager
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
@@ -60,6 +64,18 @@ constructor(
     private val music: MusicRepository,
     private val enricher: MetadataEnricher,
 ) {
+    /** True when downloads are limited to Wi-Fi and the device is not on it. */
+    val waitingForWifi: Boolean
+        get() {
+            val wifiOnly =
+                PreferenceManager.getDefaultSharedPreferences(context)
+                    .getBoolean(context.getString(R.string.set_key_wifi_only), false)
+            if (!wifiOnly) return false
+            val manager = context.getSystemService(ConnectivityManager::class.java)
+            val network = manager.getNetworkCapabilities(manager.activeNetwork)
+            return network?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true
+        }
+
     /** The matching local song, if the library already has a convincing match for [track]. */
     fun localSong(track: SpotifyTrack): Song? {
         val library = music.library ?: return null
@@ -85,6 +101,7 @@ constructor(
     ): Uri? =
         withContext(Dispatchers.IO) {
             localSong(track)?.uri?.let { return@withContext it }
+            if (waitingForWifi) return@withContext null
             val videos =
                 try {
                     source.candidates(track.title, track.artists, track.album, track.durationSecs)
@@ -203,6 +220,8 @@ constructor(
                     while (true) {
                         val read = input.read(buffer)
                         if (read < 0) break
+                        // Wi-Fi can drop part way through a song.
+                        if (waitingForWifi) throw IOException("Wi-Fi lost")
                         out.write(buffer, 0, read)
                         downloaded += read
                         onProgress(downloaded, total)
