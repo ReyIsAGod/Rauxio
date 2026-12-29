@@ -211,6 +211,9 @@ constructor(
         rebuildActionButtons()
     }
 
+    /** Buttons are only drawn on inflation, so call this after changing [menu] from code. */
+    fun refreshMenu() = rebuildActionButtons()
+
     fun setOnMenuItemClickListener(listener: Toolbar.OnMenuItemClickListener?) {
         menuItemClickListener = listener
     }
@@ -293,7 +296,7 @@ constructor(
                         val subMenu = unlikelyToBeNull(item.subMenu)
                         showPopupMenu(view, subMenu.children.toList())
                     } else {
-                        menuItemClickListener?.onMenuItemClick(item)
+                        dispatch(item)
                     }
                 }
             }
@@ -331,10 +334,16 @@ constructor(
         popup.setOnMenuItemClickListener { clickedItem ->
             val originalItem =
                 originalItems[clickedItem.itemId] ?: return@setOnMenuItemClickListener false
-            menuItemClickListener?.onMenuItemClick(originalItem) ?: false
+            dispatch(originalItem)
         }
         popup.show()
     }
+
+    /** An item's own listener comes first, then the toolbar's. */
+    @SuppressLint("RestrictedApi")
+    private fun dispatch(item: MenuItem) =
+        (item as MenuItemImpl).invoke() ||
+            menuItemClickListener?.onMenuItemClick(item) == true
 
     private fun createActionButtonContext(itemId: Int): Context {
         val themeOverlayRes =

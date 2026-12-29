@@ -103,6 +103,7 @@ class DiscoverPanelFragment :
                     model.player.state.value.track?.let { model.download(it) }
                     true
                 }
+            refreshMenu()
             subtitle = getString(R.string.lbl_discover_source)
             setNavigationOnClickListener { playbackModel.openMain() }
         }
@@ -182,6 +183,8 @@ class DiscoverPanelFragment :
         }
         likeItem?.setTitle(
             if (liked) R.string.lbl_discover_unlike else R.string.lbl_discover_like)
+        // The heart is in the toolbar on the smallest layout, so redraw it there.
+        if (likeItem != null) binding?.playbackToolbar?.refreshMenu()
     }
 
     private fun showQueue() {

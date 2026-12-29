@@ -17,6 +17,7 @@
 
 package com.reyisagod.rauxio.discover
 
+import androidx.core.app.ShareCompat
 import kotlinx.coroutines.launch
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -79,11 +80,25 @@ class DiscoverDetailFragment : ViewBindingFragment<FragmentDetailBinding>() {
 
         binding.detailNormalToolbar.apply {
             setNavigationOnClickListener { findNavController().navigateUp() }
+            menu.findItem(R.id.placeholder)?.isVisible = false
             if (uri.startsWith("spotify:playlist:")) {
                 menu.add(R.string.lbl_discover_save).setOnMenuItemClickListener {
                     model.save(SpotifyPlaylist(uri, title, image))
                     true
                 }
+            }
+            menu.add(R.string.lbl_queue_add).setOnMenuItemClickListener {
+                detailModel.detail.value.tracks.forEach { model.player.addToQueue(it) }
+                true
+            }
+            menu.add(R.string.lbl_share).setOnMenuItemClickListener {
+                // spotify:playlist:id becomes open.spotify.com/playlist/id
+                val path = uri.removePrefix("spotify:").replace(':', '/')
+                ShareCompat.IntentBuilder(requireContext())
+                    .setType("text/plain")
+                    .setText("$title\nhttps://open.spotify.com/$path")
+                    .startChooser()
+                true
             }
             setOnMenuItemClickListener(::onMenu)
         }
@@ -144,6 +159,7 @@ class DiscoverDetailFragment : ViewBindingFragment<FragmentDetailBinding>() {
             binding.detailCover.bindArtwork(
                 viewLifecycleOwner.lifecycleScope,
                 image ?: detail.tracks.firstOrNull()?.artUrl)
+            binding.detailNormalToolbar.refreshMenu()
             adapter.submit(rows(detail))
         }
     }

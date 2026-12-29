@@ -17,6 +17,7 @@
 
 package com.reyisagod.rauxio.discover
 
+import com.reyisagod.rauxio.R
 import com.reyisagod.rauxio.util.setGoldTitle
 import android.content.Context
 import android.view.LayoutInflater
@@ -184,6 +185,10 @@ class DiscoverAdapter(private val scope: CoroutineScope) :
         override fun onBindViewHolder(holder: CardHolder, position: Int) {
             val card = cards[position]
             val binding = holder.binding
+            binding.discoverCardImage.apply {
+                setBackgroundResource(R.drawable.bg_discover_card)
+                clipToOutline = true
+            }
             Artwork.load(scope, binding.discoverCardImage, card.imageUrl)
             binding.discoverCardTitle.text = card.title
             binding.discoverCardSubtitle.text = card.subtitle
