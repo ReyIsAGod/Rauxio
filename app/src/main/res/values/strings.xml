@@ -560,6 +560,9 @@
     <string name="lbl_discover_download">Download</string>
     <string name="lng_discover_downloading">Downloading…</string>
     <string name="lng_discover_downloaded">Downloaded MP3 to Music</string>
+    <string name="lng_discover_downloaded_batch">Songs downloaded to Music</string>
+    <string name="fmt_downloads_progress">%1$d/%2$d songs downloaded</string>
+    <string name="fmt_downloads_failed">%1$d/%2$d songs downloaded · %3$d failed</string>
     <string name="err_discover_download">Download failed</string>
     <string name="lbl_recognize">Recognize song</string>
     <string name="lbl_recognize_listening">Listening…</string>
@@ -659,4 +662,12 @@
     <string name="lbl_eq_remove_correction">Remove IEM correction</string>
     <string name="lng_eq_applied">IEM correction applied</string>
     <string name="err_eq_download">Could not download IEM data</string>
+    <string name="lbl_progress">Progress</string>
+    <string name="fmt_sharing">Sharing %s</string>
+    <string name="fmt_share_matching">Finding song %1$d of %2$d</string>
+    <string name="lng_share_creating">Creating the Spotify playlist…</string>
+    <string name="fmt_share_done">Added %1$d songs, %2$d not found. Tap to share.</string>
+    <string name="fmt_share_failed">Could not create the Spotify playlist: %s</string>
+    <string name="err_share_none">None of these songs were found on Spotify</string>
+    <string name="lng_saving_playlist">Saving playlist…</string>
 </resources>

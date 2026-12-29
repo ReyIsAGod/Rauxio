@@ -96,6 +96,16 @@ class DiscoverDetailFragment : ViewBindingFragment<FragmentDetailBinding>() {
                     true
                 }
             }
+        val download =
+            binding.detailNormalToolbar.menu.add(R.string.lbl_discover_download).apply {
+                setIcon(R.drawable.ic_download_24)
+                isVisible = false
+                setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                setOnMenuItemClickListener {
+                    model.downloadAll(detailModel.detail.value.tracks, title)
+                    true
+                }
+            }
         // As on the library screens, the title appears once the header has scrolled away.
         val listener =
             AppBarLayout.OnOffsetChangedListener { appbar, offset ->
@@ -118,6 +128,9 @@ class DiscoverDetailFragment : ViewBindingFragment<FragmentDetailBinding>() {
         collectImmediately(detailModel.detail) { detail ->
             binding.detailType.setText(detail.type)
             follow.isVisible = detail.followed != null
+            download.isVisible =
+                detail.tracks.isNotEmpty() &&
+                    (uri.startsWith("spotify:playlist:") || uri.startsWith("spotify:album:"))
             follow.setTitle(
                 if (detail.followed == true) R.string.lbl_discover_unfollow
                 else R.string.lbl_discover_follow)

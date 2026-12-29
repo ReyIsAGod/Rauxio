@@ -233,10 +233,6 @@ class MainFragment :
         collectImmediately(discoverModel.player.active, ::updateSource)
         collectImmediately(discoverModel.shared) { shared ->
             if (shared != null) {
-                if (shared.missed > 0) {
-                    requireContext()
-                        .showToast(getString(R.string.lng_share_missed, shared.missed))
-                }
                 ShareCompat.IntentBuilder(requireContext())
                     .setType("text/plain")
                     .setText("${shared.name}\n${shared.url}")

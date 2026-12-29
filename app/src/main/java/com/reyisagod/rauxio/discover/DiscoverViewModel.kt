@@ -18,6 +18,10 @@
 package com.reyisagod.rauxio.discover
 
 
+import dagger.hilt.android.qualifiers.ApplicationContext
+import com.reyisagod.rauxio.util.ProgressNotifier
+import android.content.Intent
+import android.app.PendingIntent
 import com.reyisagod.rauxio.music.resolve
 import android.content.SharedPreferences
 import android.content.Context
@@ -26,6 +30,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,7 +72,10 @@ constructor(
     private val library: SavedPlaylists,
     private val recognizer: SongRecognizer,
     private val filter: DiscoverFilter,
+    private val notifier: ProgressNotifier,
+    @ApplicationContext private val appContext: Context,
     private val downloader: TrackDownloader,
+    private val downloadNotifier: DownloadNotifier,
     private val music: MusicRepository,
 ) : ViewModel() {
     val saved = library.playlists
@@ -79,6 +87,8 @@ constructor(
     /** Which of the tracks looked at so far are in Liked Songs. */
     val liked = _liked.asStateFlow()
     private var job: Job? = null
+    /** Serializes downloads: [TrackDownloader] shares fixed temp file names, so runs must not overlap. */
+    private var downloadJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -126,8 +136,10 @@ constructor(
 
     /** Adds a playlist to the Playlists tab, or updates it if it is already there. */
     fun save(playlist: SpotifyPlaylist) {
+        val task = notifier.Task(playlist.name)
+        task.progress(appContext.getString(R.string.lng_saving_playlist))
         viewModelScope.launch {
-            _message.value =
+            val result =
                 try {
                     library.save(playlist, client.tracks(playlist.uri))
                     R.string.lng_discover_saved
@@ -135,6 +147,7 @@ constructor(
                     L.e("Could not save playlist: ${e.message}")
                     R.string.lbl_discover_retry
                 }
+            task.finish(appContext.getString(result))
         }
     }
 
@@ -173,31 +186,95 @@ constructor(
      * resulting local song.
      */
     fun addToLocalPlaylist(playlist: Playlist, track: SpotifyTrack) {
-        viewModelScope.launch {
+        if (downloadJob?.isActive == true) {
             _message.value = R.string.lng_discover_downloading
-            val song = downloader.downloadAndIndex(track)
-            if (song == null) {
-                _message.value = R.string.err_discover_download
-                return@launch
+            return
+        }
+        downloadJob = viewModelScope.launch {
+            _message.value = R.string.lng_discover_downloading
+            val label = trackLabel(track)
+            downloadNotifier.progress(label, 0, 1)
+            try {
+                val song = downloader.downloadAndIndex(track)
+                if (song == null) {
+                    downloadNotifier.finished(label, 0, 1, failed = 1)
+                    _message.value = R.string.err_discover_download
+                    return@launch
+                }
+                val current = music.library?.findPlaylist(playlist.uid) ?: playlist
+                music.addToPlaylist(listOf(song), current)
+                downloadNotifier.finished(label, 1, 1, failed = 0)
+                _message.value = R.string.lng_discover_added
+            } catch (e: CancellationException) {
+                downloadNotifier.cancel()
+                throw e
             }
-            val current = music.library?.findPlaylist(playlist.uid) ?: playlist
-            music.addToPlaylist(listOf(song), current)
-            _message.value = R.string.lng_discover_added
         }
     }
 
     /** Downloads [track] into the local Music folder so the local library can scan it. */
     fun download(track: SpotifyTrack) {
-        viewModelScope.launch {
+        if (downloadJob?.isActive == true) {
             _message.value = R.string.lng_discover_downloading
+            return
+        }
+        downloadJob = viewModelScope.launch {
+            _message.value = R.string.lng_discover_downloading
+            val label = trackLabel(track)
+            downloadNotifier.progress(label, 0, 1)
+            try {
+                val ok = downloader.download(track) != null
+                if (ok) music.requestIndex(true)
+                downloadNotifier.finished(label, if (ok) 1 else 0, 1, failed = if (ok) 0 else 1)
+                _message.value =
+                    if (ok) R.string.lng_discover_downloaded else R.string.err_discover_download
+            } catch (e: CancellationException) {
+                downloadNotifier.cancel()
+                throw e
+            }
+        }
+    }
+
+    /**
+     * Downloads every track in [tracks] (e.g. a whole playlist or album) into the local Music
+     * folder, one at a time, reporting "n/total songs downloaded" in a progress notification
+     * titled [title]. Songs already in the library count as downloaded without a transfer.
+     */
+    fun downloadAll(tracks: List<SpotifyTrack>, title: String) {
+        if (tracks.isEmpty() || downloadJob?.isActive == true) return
+        downloadJob = viewModelScope.launch {
+            _message.value = R.string.lng_discover_downloading
+            var downloaded = 0
+            var failed = 0
+            downloadNotifier.progress(title, downloaded, tracks.size)
+            try {
+                for (track in tracks) {
+                    downloadNotifier.progress(title, downloaded, tracks.size, trackLabel(track))
+                    if (downloader.download(track) != null) {
+                        downloaded++
+                    } else {
+                        failed++
+                    }
+                }
+            } catch (e: CancellationException) {
+                downloadNotifier.cancel()
+                throw e
+            }
+            music.requestIndex(true)
+            downloadNotifier.finished(title, downloaded, tracks.size, failed)
             _message.value =
-                if (downloader.download(track) != null) {
-                    music.requestIndex(true)
-                    R.string.lng_discover_downloaded
-                } else {
+                if (downloaded == 0) {
                     R.string.err_discover_download
+                } else {
+                    R.string.lng_discover_downloaded_batch
                 }
         }
+    }
+
+    /** "Artist - Title" display label, matching [TrackDownloader]'s file naming. */
+    private fun trackLabel(track: SpotifyTrack): String {
+        val artists = track.artists.joinToString()
+        return if (artists.isEmpty()) track.title else "$artists - ${track.title}"
     }
 
     /** Runs a one-off action, reporting failure instead of replacing the screen. */
@@ -279,7 +356,7 @@ constructor(
         filter.preferences.unregisterOnSharedPreferenceChangeListener(filterListener)
     }
 
-    data class Shared(val name: String, val url: String, val missed: Int)
+    data class Shared(val name: String, val url: String)
 
     private val _shared = MutableStateFlow<Shared?>(null)
     val shared = _shared.asStateFlow()
@@ -304,32 +381,60 @@ constructor(
                     song.artists.map { it.name.resolve(context) },
                     song.durationMs / 1000)
             }
-        _message.value = R.string.lng_share_matching
+        val task = notifier.Task(context.getString(R.string.fmt_sharing, name))
+        task.progress(context.getString(R.string.lng_share_matching))
         shareJob = viewModelScope.launch {
             try {
-                val uris =
-                    songs.mapNotNull { (title, artists, duration) ->
-                        val found = client.search("$title ${artists.firstOrNull().orEmpty()}")
-                        val candidates =
-                            found.map {
-                                Candidate(
-                                    it.uri, it.title, it.artists.joinToString(" "), it.durationSecs)
-                            }
-                        TrackMatcher.best(title, artists, duration, candidates)?.url
-                    }
+                val uris = mutableListOf<String>()
+                songs.forEachIndexed { index, (title, artists, duration) ->
+                    task.progress(
+                        appContext.getString(R.string.fmt_share_matching, index + 1, songs.size),
+                        index,
+                        songs.size)
+                    val term = "$title ${artists.firstOrNull().orEmpty()}"
+                    val found =
+                        try {
+                            client.search(term)
+                        } catch (e: SpotifyAuthException) {
+                            throw e
+                        } catch (e: IOException) {
+                            // Spotify limits how fast we may search, so wait and try once more.
+                            delay(3000)
+                            client.search(term)
+                        }
+                    val candidates =
+                        found.map {
+                            Candidate(
+                                it.uri, it.title, it.artists.joinToString(" "), it.durationSecs)
+                        }
+                    TrackMatcher.best(title, artists, duration, candidates)?.let { uris += it.url }
+                }
                 if (uris.isEmpty()) {
-                    _message.value = R.string.err_share
+                    task.finish(appContext.getString(R.string.err_share_none))
                     return@launch
                 }
+                task.progress(appContext.getString(R.string.lng_share_creating))
                 val uri = client.createPlaylist(name, uris)
-                _shared.value =
-                    Shared(
-                        name,
-                        "https://open.spotify.com/playlist/" + uri.substringAfterLast(':'),
-                        songs.size - uris.size)
+                val url = "https://open.spotify.com/playlist/" + uri.substringAfterLast(':')
+                val send =
+                    Intent.createChooser(
+                            Intent(Intent.ACTION_SEND)
+                                .setType("text/plain")
+                                .putExtra(Intent.EXTRA_TEXT, "$name\n$url"),
+                            null)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val missed = songs.size - uris.size
+                task.finish(
+                    appContext.getString(R.string.fmt_share_done, uris.size, missed),
+                    PendingIntent.getActivity(
+                        appContext,
+                        url.hashCode(),
+                        send,
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                _shared.value = Shared(name, url)
             } catch (e: IOException) {
                 L.e("Could not share playlist: ${e.message}")
-                _message.value = R.string.err_share
+                task.finish(appContext.getString(R.string.fmt_share_failed, e.message.orEmpty()))
             }
         }
     }

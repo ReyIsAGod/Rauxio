@@ -82,7 +82,6 @@ class RootPreferenceFragment : BasePreferenceFragment(R.xml.preferences_root) {
     }
 
     private fun runMetadata(preference: Preference) {
-        requireContext().showToast(R.string.lng_metadata_running)
         enricher.start()
         metadataRunning = false
         preference.isEnabled = true

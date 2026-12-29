@@ -302,6 +302,16 @@ private class MusicGraphBuilderImpl : MusicGraph.Builder {
             it.artistVertices = it.artistVertices.distinct().toMutableList()
         }
 
+        // The weakest match goes first, so that any song's exact UID overrides it.
+        songVertices.values.forEach { vertex ->
+            for (uid in vertex.preSong.untaggedUids) {
+                val pointer = SongPointer.UID(uid)
+                playlistVertices.forEach {
+                    it.pointerMap[pointer]?.forEach { index -> it.songVertices[index] = vertex }
+                }
+            }
+        }
+
         songVertices.entries.forEach { entry ->
             val vertex = entry.value
             vertex.artistVertices = vertex.artistVertices.distinct().toMutableList()

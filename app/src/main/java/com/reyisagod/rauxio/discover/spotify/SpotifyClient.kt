@@ -18,6 +18,7 @@
 
 package com.reyisagod.rauxio.discover.spotify
 
+import timber.log.Timber as L
 import kotlinx.coroutines.flow.MutableSharedFlow
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -174,6 +175,9 @@ class SpotifyClient @Inject constructor(private val store: SpotifyStore) {
                 "Authorization" to "Bearer ${accessToken()}",
                 "Content-Type" to "application/json",
                 "Accept" to "application/json",
+                // The web player's endpoint, so send what the web player and the plugin send.
+                "Cookie" to "sp_dc=${store.cookie}",
+                "App-Platform" to "WebPlayer",
             ),
             JSONObject().put("ops", JSONArray().put(operation)).toString(),
         )
@@ -188,9 +192,16 @@ class SpotifyClient @Inject constructor(private val store: SpotifyStore) {
                 .put("newPosition", position)
             SpotifyParser.requireSuccess(query("addToPlaylist", ADD_HASH, variables))
         }
-        // Keeps it in the sender's own library too.
-        val library = JSONObject().put("uris", JSONArray().put(uri))
-        SpotifyParser.requireSuccess(query("addToLibrary", LIKE_HASH, library))
+        // Keeps it in the sender's own library too. The link works without this, so a failure
+        // here must not lose the playlist.
+        try {
+            val library = JSONObject().put("uris", JSONArray().put(uri))
+            SpotifyParser.requireSuccess(query("addItemsToRootlist", ROOTLIST_HASH, library))
+        } catch (e: IOException) {
+            L.e("Could not add the playlist to the library: ${e.message}")
+        } catch (e: JSONException) {
+            L.e("Could not add the playlist to the library: ${e.message}")
+        }
         uri
     }
 
@@ -342,6 +353,7 @@ class SpotifyClient @Inject constructor(private val store: SpotifyStore) {
 
     private companion object {
         const val PAGE_SIZE = 50
+        const val ROOTLIST_HASH = "bd9c5cae1ee80ebca05d7ed12fd394216f49a20ce72d9dc762868df0f14522ea"
         const val CREATE_URL = "https://spclient.wg.spotify.com/playlist/v2/playlist?format=json"
         const val SEARCH_ARTISTS_HASH = "0e6f9020a66fe15b93b3bb5c7e6484d1d8cb3775963996eaede72bac4d97e909"
         const val ARTIST_HASH = "7f86ff63e38c24973a2842b672abe44c910c1973978dc8a4a0cb648edef34527"

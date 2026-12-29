@@ -126,10 +126,37 @@ private class TagInterpreterImpl(private val interpretation: Interpretation) : T
                     update(song.tags.albumArtistNames)
                 }
 
+        // Filling in a missing title, album, date or artist changes the UID, which would drop the
+        // song from playlists. Work out every UID it could have had with some of those missing.
+        val fileName = requireNotNull(song.file.path.name).substringBeforeLast(".")
+        val untaggedUids = buildList {
+            if (musicBrainzId != null) return@buildList
+            for (title in listOf(songNameOrFileWithoutExtCorrect, fileName).distinct()) {
+                for (album in listOf(albumNameOrDir, song.file.path.directory.name).distinct()) {
+                    for (date in listOf(song.tags.date, null).distinct()) {
+                        for (artists in
+                            listOf(song.tags.artistNames, emptyList<String>()).distinct()) {
+                            add(
+                                Music.UID.auxio(Music.UID.Item.SONG) {
+                                    update(title)
+                                    update(album)
+                                    update(date)
+                                    update(song.tags.track)
+                                    update(song.tags.disc)
+                                    update(artists)
+                                    update(song.tags.albumArtistNames)
+                                })
+                        }
+                    }
+                }
+            }
+        }
+
         return PreSong(
             v363Uid = v363uid,
             v400Uid = v400uid,
             v401Uid = v401uid,
+            untaggedUids = untaggedUids,
             uri = uri,
             path = song.file.path,
             size = song.file.size,

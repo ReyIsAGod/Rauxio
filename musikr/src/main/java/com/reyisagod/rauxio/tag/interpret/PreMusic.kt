@@ -35,6 +35,8 @@ internal data class PreSong(
     val v363Uid: Music.UID,
     val v400Uid: Music.UID,
     val v401Uid: Music.UID,
+    /** UIDs this song may have had before missing tags were filled in. */
+    val untaggedUids: List<Music.UID>,
     val musicBrainzId: UUID?,
     val name: Name.Known,
     val rawName: String,

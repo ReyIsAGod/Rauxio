@@ -18,6 +18,9 @@
  
 package com.reyisagod.rauxio
 
+import android.os.Build
+import android.content.pm.PackageManager
+import android.Manifest
 import com.reyisagod.rauxio.discover.DiscoverViewModel
 import android.content.Intent
 import android.os.Bundle
@@ -58,6 +61,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Progress bars live in notifications, which Android 13+ only shows with permission.
+        if (savedInstanceState == null &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
+        }
         setupTheme()
         // Inflate the views after setting up the theme so that the theme attributes are applied.
         val binding = ActivityMainBinding.inflate(layoutInflater)

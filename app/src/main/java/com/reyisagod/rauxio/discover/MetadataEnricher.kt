@@ -17,16 +17,13 @@
 
 package com.reyisagod.rauxio.discover
 
+import com.reyisagod.rauxio.util.ProgressNotifier
 import com.reyisagod.rauxio.music.MusicRepository
 import com.reyisagod.rauxio.R
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationChannelCompat
-import android.widget.Toast
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
@@ -77,6 +74,7 @@ class MetadataEnricher
 constructor(
     @ApplicationContext private val context: Context,
     private val music: MusicRepository,
+    private val notifier: ProgressNotifier,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
@@ -87,48 +85,26 @@ constructor(
     /** Runs the pass with a progress notification, even if the user leaves the screen. */
     fun start() {
         if (isRunning) return
-        NotificationManagerCompat.from(context)
-            .createNotificationChannel(
-                NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_LOW)
-                    .setName(context.getString(R.string.set_metadata))
-                    .build())
+        val task = notifier.Task(context.getString(R.string.set_metadata))
         job =
             scope.launch {
-                notify(context.getString(R.string.lng_metadata_running), 0, 0)
+                task.progress(context.getString(R.string.lng_metadata_running))
                 try {
                     val result = enrichMusicDirectory { done, total ->
-                        notify("$done / $total", done, total)
+                        task.progress("$done / $total", done, total)
                     }
-                    val summary =
+                    task.finish(
                         context.getString(
                             R.string.fmt_metadata_done,
                             result.updated,
                             result.skipped,
-                            result.failed)
-                    notify(summary, 0, 0, finished = true)
-                    Toast.makeText(context, summary, Toast.LENGTH_LONG).show()
+                            result.failed))
                     if (result.updated > 0) music.requestIndex(true)
                 } catch (e: Exception) {
-                    NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+                    task.cancel()
                     throw e
                 }
             }
-    }
-
-    private fun notify(text: String, done: Int, total: Int, finished: Boolean = false) {
-        val notification =
-            NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(R.drawable.ic_auxio_24)
-                .setContentTitle(context.getString(R.string.set_metadata))
-                .setContentText(text)
-                .setOnlyAlertOnce(true)
-                .setOngoing(!finished)
-        if (!finished) notification.setProgress(total, done, total == 0)
-        try {
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification.build())
-        } catch (e: SecurityException) {
-            L.d("Notifications are not allowed")
-        }
     }
 
     fun metadataFor(track: SpotifyTrack): TrackMetadata =
@@ -488,7 +464,5 @@ constructor(
     private companion object {
         const val TIMEOUT_MS = 15_000
         const val MAX_REQUEST = 2000
-        const val CHANNEL = "rauxio_metadata"
-        const val NOTIFICATION_ID = 0x5271
     }
 }
