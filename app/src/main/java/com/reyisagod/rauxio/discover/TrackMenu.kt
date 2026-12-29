@@ -129,7 +129,7 @@ class TrackMenuDialogFragment : ViewBindingBottomSheetDialogFragment<DialogMenuB
                     if (page.isResumed) page.openDetail(it.uri, it.title, it.imageUrl)
                 }
             }
-            R.id.action_like -> model.toggleLike(track.uri)
+            R.id.action_like -> model.toggleLike(track)
             R.id.action_share -> {
                 val link = "https://open.spotify.com/track/" + track.uri.substringAfterLast(':')
                 val intent =

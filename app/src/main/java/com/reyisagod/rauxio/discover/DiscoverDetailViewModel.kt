@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import com.reyisagod.rauxio.R
 import com.reyisagod.rauxio.discover.spotify.HomeSection
 import com.reyisagod.rauxio.discover.spotify.SpotifyClient
+import com.reyisagod.rauxio.discover.spotify.SpotifyPlaylist
 import com.reyisagod.rauxio.discover.spotify.SpotifyTrack
 import timber.log.Timber as L
 
@@ -71,8 +72,24 @@ constructor(private val client: SpotifyClient, private val library: SavedPlaylis
         loaded = uri
         val saved = library.playlists.value.firstOrNull { it.uri == uri }
         if (fromLibrary && saved != null) {
-            // Saved playlists work offline and without signing in.
+            // Saved playlists work offline and without signing in. When signed in, show the
+            // snapshot right away, then refresh it from Spotify so local/remote edits converge.
             _detail.value = Detail(R.string.lbl_playlist, saved.tracks, saved = saved)
+            if (client.isSignedIn) {
+                viewModelScope.launch {
+                    try {
+                        val fresh = client.tracks(uri)
+                        library.save(SpotifyPlaylist(uri, saved.name, null), fresh)
+                        val updated = library.playlists.value.firstOrNull { it.uri == uri }
+                        if (loaded == uri && updated != null) {
+                            _detail.value =
+                                Detail(R.string.lbl_playlist, updated.tracks, saved = updated)
+                        }
+                    } catch (e: IOException) {
+                        L.e("Could not refresh saved playlist: ${e.message}")
+                    }
+                }
+            }
             return
         }
         val kind = uri.split(":").getOrNull(1)

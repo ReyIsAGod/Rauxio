@@ -51,6 +51,7 @@ import com.reyisagod.rauxio.ForegroundServiceNotification
 import com.reyisagod.rauxio.IntegerTable
 import com.reyisagod.rauxio.R
 import com.reyisagod.rauxio.image.BitmapProvider
+import com.reyisagod.rauxio.discover.LikedSync
 import com.reyisagod.rauxio.image.ImageSettings
 import com.reyisagod.rauxio.music.resolve
 import com.reyisagod.rauxio.music.resolveNames
@@ -80,6 +81,7 @@ private constructor(
     private val imageSettings: ImageSettings,
     private val mediaSessionInterface: MediaSessionInterface,
     private val musicRepository: MusicRepository,
+    private val likedSync: LikedSync,
 ) : PlaybackStateManager.Listener, ImageSettings.Listener {
     // Avoid constantly rebinding the queue window on every index move by tracking the range we
     // just uploaded and rebinding if we're close to it's edges
@@ -95,6 +97,7 @@ private constructor(
         private val imageSettings: ImageSettings,
         private val mediaSessionInterface: MediaSessionInterface,
         private val musicRepository: MusicRepository,
+        private val likedSync: LikedSync,
     ) {
         fun create(context: Context, foregroundListener: ForegroundListener) =
             MediaSessionHolder(
@@ -105,6 +108,7 @@ private constructor(
                 imageSettings,
                 mediaSessionInterface,
                 musicRepository,
+                likedSync,
             )
     }
 
@@ -124,10 +128,10 @@ private constructor(
 
     private fun likedSongs() =
         musicRepository.library?.playlists?.firstOrNull {
-            it.name.resolve(context) == LIKED_PLAYLIST
+            it.name.resolve(context) == LikedSync.LOCAL_LIKED
         }
 
-    /** Likes of local songs are kept in an ordinary playlist. */
+    /** Likes of local songs are kept in an ordinary playlist, mirrored to Spotify when signed in. */
     private fun toggleLike() {
         val song = playbackManager.currentSong ?: return
         // A second tap while saving must not create a second playlist.
@@ -135,14 +139,23 @@ private constructor(
         likeJob =
             likeScope.launch {
                 val playlist = likedSongs()
-                when {
-                    playlist == null ->
-                        musicRepository.createPlaylist(LIKED_PLAYLIST, listOf(song))
-                    song in playlist.songs ->
-                        musicRepository.rewritePlaylist(playlist, playlist.songs - song)
-                    else -> musicRepository.addToPlaylist(listOf(song), playlist)
-                }
+                val nowLiked =
+                    when {
+                        playlist == null -> {
+                            musicRepository.createPlaylist(LikedSync.LOCAL_LIKED, listOf(song))
+                            true
+                        }
+                        song in playlist.songs -> {
+                            musicRepository.rewritePlaylist(playlist, playlist.songs - song)
+                            false
+                        }
+                        else -> {
+                            musicRepository.addToPlaylist(listOf(song), playlist)
+                            true
+                        }
+                    }
                 invalidateNotificationActions()
+                likedSync.syncToSpotify(song, nowLiked)
             }
     }
 
@@ -431,7 +444,6 @@ private constructor(
     }
 
     private companion object {
-        const val LIKED_PLAYLIST = "Liked Songs"
         val emptyMetadata: MediaMetadataCompat = MediaMetadataCompat.Builder().build()
 
         /** Clamp queue to 256 songs back and forth to avoid memory exhaustion */

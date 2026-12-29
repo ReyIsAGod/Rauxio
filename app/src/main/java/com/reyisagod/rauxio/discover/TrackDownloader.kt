@@ -79,7 +79,10 @@ constructor(
      * Downloads [track] into the scanned Music folder and returns its MediaStore row, or the
      * existing row if it is already downloaded. Null if every candidate fails.
      */
-    suspend fun download(track: SpotifyTrack): Uri? =
+    suspend fun download(
+        track: SpotifyTrack,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    ): Uri? =
         withContext(Dispatchers.IO) {
             localSong(track)?.uri?.let { return@withContext it }
             val videos =
@@ -103,7 +106,7 @@ constructor(
                         L.e("Download stream extraction failed: ${e.message}")
                         null
                     } ?: continue
-                downloadStream(track, url)?.let { return@withContext it }
+                downloadStream(track, url, onProgress)?.let { return@withContext it }
             }
             null
         }
@@ -112,9 +115,12 @@ constructor(
      * Downloads [track], waits for the library index to pick it up, and returns the local
      * [Song]. Null if the download failed or the song never appeared in the index.
      */
-    suspend fun downloadAndIndex(track: SpotifyTrack): Song? {
+    suspend fun downloadAndIndex(
+        track: SpotifyTrack,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    ): Song? {
         localSong(track)?.let { return it }
-        download(track) ?: return null
+        download(track, onProgress) ?: return null
         // MediaStore insertion notifies the indexer, but ask explicitly and wait for it to land.
         music.requestIndex(true)
         repeat(INDEX_ATTEMPTS) {
@@ -129,13 +135,17 @@ constructor(
      * folder via MediaStore. Every failure path returns null (never throws): some OEM
      * MediaStore providers reject inserts (e.g. `audio/webm`), which must not crash the app.
      */
-    private suspend fun downloadStream(track: SpotifyTrack, url: String): Uri? {
+    private suspend fun downloadStream(
+        track: SpotifyTrack,
+        url: String,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
+    ): Uri? {
         var uri: Uri? = null
         val ext = sourceExtension(url)
         val sourceFile = File(context.cacheDir, "discover_download.$ext")
         val mp3File = File(context.cacheDir, "discover_download.mp3")
         try {
-            downloadTo(url, sourceFile)
+            downloadTo(url, sourceFile, onProgress)
             val metadata = enricher.metadataFor(track)
             if (!transcodeToMp3(sourceFile, mp3File, metadata)) return null
 
@@ -172,7 +182,11 @@ constructor(
         }
     }
 
-    private fun downloadTo(url: String, dest: File) {
+    private fun downloadTo(
+        url: String,
+        dest: File,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
+    ) {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = TIMEOUT_MS
@@ -181,7 +195,20 @@ constructor(
             if (connection.responseCode !in 200..299) {
                 throw IOException("HTTP ${connection.responseCode}")
             }
-            dest.outputStream().use { out -> connection.inputStream.use { it.copyTo(out) } }
+            val total = connection.contentLengthLong
+            var downloaded = 0L
+            dest.outputStream().use { out ->
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        out.write(buffer, 0, read)
+                        downloaded += read
+                        onProgress(downloaded, total)
+                    }
+                }
+            }
         } finally {
             connection.disconnect()
         }

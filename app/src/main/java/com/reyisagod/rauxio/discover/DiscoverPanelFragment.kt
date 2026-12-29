@@ -163,7 +163,7 @@ class DiscoverPanelFragment :
     private fun toggleLike() {
         model.player.state.value.track
             ?.takeIf { it.uri.startsWith("spotify:track:") }
-            ?.let { model.toggleLike(it.uri) }
+            ?.let { model.toggleLike(it) }
     }
 
     private fun updateLike() {

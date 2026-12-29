@@ -53,6 +53,7 @@ class DiscoverService : Service() {
     @Inject lateinit var player: DiscoverPlayer
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     @Inject lateinit var spotify: SpotifyClient
+    @Inject lateinit var likedSync: LikedSync
     private var trackUri: String? = null
     private var cover: Bitmap? = null
     private var liked = false
@@ -140,7 +141,15 @@ class DiscoverService : Service() {
     private fun toggleLike() {
         val uri = trackUri ?: return
         if (!uri.startsWith("spotify:track:")) return
-        scope.launch { runCatching { spotify.setLiked(uri, !liked) } }
+        val nowLiked = !liked
+        scope.launch {
+            runCatching { spotify.setLiked(uri, nowLiked) }
+                .onSuccess {
+                    player.state.value.track
+                        ?.takeIf { it.uri == uri }
+                        ?.let { likedSync.syncFromSpotify(it, nowLiked) }
+                }
+        }
     }
 
     private fun update(state: DiscoverPlayback) {
