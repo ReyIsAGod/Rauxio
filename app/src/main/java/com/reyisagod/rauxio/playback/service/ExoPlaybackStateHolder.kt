@@ -18,6 +18,8 @@
  
 package com.reyisagod.rauxio.playback.service
 
+import android.widget.Toast
+import android.os.SystemClock
 import com.reyisagod.rauxio.equalizer.EqualizerAudioProcessor
 import com.reyisagod.rauxio.equalizer.Equalizer
 import android.content.Context
@@ -529,13 +531,28 @@ class ExoPlaybackStateHolder(
         }
     }
 
+    private var errorTimes = emptyList<Long>()
+
     override fun onPlayerError(error: PlaybackException) {
-        // TODO: Replace with no skipping and a notification instead
-        // If there's any issue, just go to the next song.
         L.e("Player error occurred")
         L.e(error.stackTraceToString())
-        player.prepare()
-        playbackManager.next()
+        // Skip past one bad file, but stop if song after song fails, and say why.
+        val now = SystemClock.elapsedRealtime()
+        errorTimes = errorTimes.filter { now - it < 15_000 } + now
+        if (errorTimes.size < 3) {
+            player.prepare()
+            playbackManager.next()
+        } else {
+            // Not prepared again, as that would retry, fail and skip once more.
+            errorTimes = emptyList()
+            player.pause()
+            val reason = generateSequence<Throwable>(error) { it.cause }.last()
+            Toast.makeText(
+                    context,
+                    "${error.errorCodeName}: ${reason.javaClass.simpleName} ${reason.message.orEmpty()}",
+                    Toast.LENGTH_LONG)
+                .show()
+        }
     }
 
     private fun broadcastAudioEffectAction(event: String, audioSessionId: Int) {

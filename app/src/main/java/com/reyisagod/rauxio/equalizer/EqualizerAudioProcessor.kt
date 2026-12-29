@@ -41,6 +41,9 @@ class EqualizerAudioProcessor(private val equalizer: Equalizer) : BaseAudioProce
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
+        // The pipeline can pass in the shared empty buffer, which may also be our current
+        // output buffer, and a buffer cannot be copied into itself.
+        if (!inputBuffer.hasRemaining()) return
         val state = equalizer.state
         val channels = inputAudioFormat.channelCount
         if (state.version != version) {
