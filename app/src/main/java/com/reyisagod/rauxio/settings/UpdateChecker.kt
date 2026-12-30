@@ -127,6 +127,26 @@ object UpdateChecker {
         return false
     }
 
+    /**
+     * Delete downloaded APKs that are no newer than [currentVersion], as they have already been
+     * installed or superseded. Newer ones are kept, since they may still be waiting to install.
+     */
+    suspend fun deleteOldUpdates(context: Context, currentVersion: String) =
+        withContext(Dispatchers.IO) {
+            try {
+                val versionPattern = Regex("""v(\d+(\.\d+)*)""")
+                updateDir(context).listFiles()?.forEach { file ->
+                    if (!file.name.endsWith(".apk")) return@forEach
+                    val version = versionPattern.find(file.name)?.groupValues?.get(1) ?: return@forEach
+                    if (!isNewer(version, currentVersion) && !file.delete()) {
+                        L.w("Failed to delete old update ${file.name}")
+                    }
+                }
+            } catch (e: SecurityException) {
+                L.w(e, "Failed to clean up old updates")
+            }
+        }
+
     private fun updateDir(context: Context): File {
         val dir = context.getExternalFilesDir("updates") ?: File(context.filesDir, "updates")
         if (!dir.exists()) dir.mkdirs()

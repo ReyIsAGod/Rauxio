@@ -25,9 +25,13 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.reyisagod.rauxio.home.HomeSettings
 import com.reyisagod.rauxio.image.ImageSettings
 import com.reyisagod.rauxio.playback.PlaybackSettings
+import com.reyisagod.rauxio.settings.UpdateChecker
 import com.reyisagod.rauxio.ui.UISettings
 import com.reyisagod.rauxio.util.CopyleftNoticeTree
 import timber.log.Timber
@@ -60,6 +64,10 @@ class Auxio : Application() {
         playbackSettings.migrate()
         uiSettings.migrate()
         homeSettings.migrate()
+        // Installers from earlier updates are large and no longer needed.
+        CoroutineScope(Dispatchers.IO).launch {
+            UpdateChecker.deleteOldUpdates(this@Auxio, BuildConfig.VERSION_NAME)
+        }
         // Adding static shortcuts in a dynamic manner is better than declaring them
         // manually, as it will properly handle the difference between debug and release
         // Auxio instances.

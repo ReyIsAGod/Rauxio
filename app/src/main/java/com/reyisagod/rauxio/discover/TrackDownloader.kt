@@ -94,6 +94,10 @@ constructor(
     /** The matching local song, if the library already has a convincing match for [track]. */
     fun localSong(track: SpotifyTrack): Song? {
         val library = music.library ?: return null
+        // A download may differ in length from the catalog track, so try its name first.
+        DownloadNames.find(DownloadNames.index(library.songs), track)?.let {
+            return it
+        }
         val candidates =
             library.songs.mapNotNull { song ->
                 val title = (song.name as? Name.Known)?.raw ?: return@mapNotNull null
@@ -407,14 +411,8 @@ constructor(
         }
     }
 
-    private fun fileName(track: SpotifyTrack, extension: String): String {
-        val artist = track.artists.firstOrNull().orEmpty()
-        val base = if (artist.isEmpty()) track.title else "$artist - ${track.title}"
-        return base.sanitizeFileName() + ".$extension"
-    }
-
-    private fun String.sanitizeFileName(): String =
-        trim().replace(Regex("[/\\\\:*?\"<>|]"), "_").ifEmpty { "Unknown" }
+    private fun fileName(track: SpotifyTrack, extension: String) =
+        DownloadNames.stem(track) + ".$extension"
 
     private companion object {
         const val TIMEOUT_MS = 30_000

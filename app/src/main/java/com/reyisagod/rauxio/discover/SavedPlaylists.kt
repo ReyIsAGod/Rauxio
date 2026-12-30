@@ -38,6 +38,7 @@ import com.reyisagod.rauxio.discover.pipe.TrackMatcher
 import com.reyisagod.rauxio.discover.spotify.SpotifyPlaylist
 import com.reyisagod.rauxio.discover.spotify.SpotifyTrack
 import com.reyisagod.rauxio.music.MusicRepository
+import com.reyisagod.rauxio.musikr.Song
 import com.reyisagod.rauxio.musikr.tag.Name
 import timber.log.Timber as L
 
@@ -87,7 +88,7 @@ constructor(
 
     /** The local file holding this track, if the library has a convincing match. */
     suspend fun localUri(track: SpotifyTrack): String? =
-        withContext(Dispatchers.Default) { match(track, candidates()) }
+        withContext(Dispatchers.Default) { match(track, names(), candidates()) }
 
     private fun candidates(): List<Candidate> =
         music.library?.songs.orEmpty().mapNotNull { song ->
@@ -96,19 +97,23 @@ constructor(
             Candidate(song.uri.toString(), title, artists.joinToString(" "), song.durationMs / 1000)
         }
 
-    private fun match(track: SpotifyTrack, local: List<Candidate>) =
-        TrackMatcher.best(track.title, track.artists, track.durationSecs, local)?.url
+    private fun names() = DownloadNames.index(music.library?.songs.orEmpty())
+
+    private fun match(track: SpotifyTrack, names: Map<String, Song>, local: List<Candidate>) =
+        DownloadNames.find(names, track)?.uri?.toString()
+            ?: TrackMatcher.best(track.title, track.artists, track.durationSecs, local)?.url
 
     private fun rematch() {
         scope.launch {
             val snapshot = _playlists.value
             val found =
                 withContext(Dispatchers.Default) {
+                    val names = names()
                     val local = candidates()
                     snapshot.associate { playlist ->
                         playlist.uri to
                             playlist.tracks
-                                .mapNotNull { track -> match(track, local)?.let { track.uri to it } }
+                                .mapNotNull { track -> match(track, names, local)?.let { track.uri to it } }
                                 .toMap()
                     }
                 }
