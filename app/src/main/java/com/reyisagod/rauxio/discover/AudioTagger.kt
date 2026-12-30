@@ -17,6 +17,7 @@
 
 package com.reyisagod.rauxio.discover
 
+import java.io.InputStream
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -42,7 +43,14 @@ data class FileTags(val values: Map<String, String>, val codec: String?, val has
 @Singleton
 class AudioTagger @Inject constructor(@ApplicationContext private val context: Context) {
     fun read(file: File): FileTags {
-        val info = FFprobeKit.getMediaInformation(file.absolutePath)?.mediaInformation
+        val info =
+            try {
+                FFprobeKit.getMediaInformation(file.absolutePath)?.mediaInformation
+            } catch (e: Throwable) {
+                // e.g. the native library failing to load on this device.
+                L.e(e, "FFprobe could not start")
+                null
+            }
         val streams = info?.streams.orEmpty()
         val audio = streams.firstOrNull { it.type == "audio" }
         val values = mutableMapOf<String, String>()
@@ -129,37 +137,39 @@ class AudioTagger @Inject constructor(@ApplicationContext private val context: C
     }
 
     /** Downloads a cover, scaled down to [maxSize] pixels unless it is 0. */
-    fun downloadCover(url: String, maxSize: Int): File? {
-        val cover = temp("jpg")
-        return try {
+    fun downloadCover(url: String, maxSize: Int): File? =
+        try {
             val connection = URL(url).openConnection() as HttpURLConnection
-            val bitmap =
-                try {
-                    connection.connectTimeout = TIMEOUT_MS
-                    connection.readTimeout = TIMEOUT_MS
-                    if (connection.responseCode !in 200..299) throw IOException("HTTP error")
-                    connection.inputStream.use(BitmapFactory::decodeStream)
-                } finally {
-                    connection.disconnect()
-                } ?: throw IOException("Not an image")
-            val longest = maxOf(bitmap.width, bitmap.height)
-            val scaled =
-                if (maxSize > 0 && longest > maxSize) {
-                    Bitmap.createScaledBitmap(
-                        bitmap,
-                        bitmap.width * maxSize / longest,
-                        bitmap.height * maxSize / longest,
-                        true)
-                } else {
-                    bitmap
-                }
-            cover.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 92, it) }
-            cover
+            try {
+                connection.connectTimeout = TIMEOUT_MS
+                connection.readTimeout = TIMEOUT_MS
+                if (connection.responseCode !in 200..299) throw IOException("HTTP error")
+                connection.inputStream.use { saveCover(it, maxSize) }
+            } finally {
+                connection.disconnect()
+            }
         } catch (e: IOException) {
             L.e("Cover download failed: ${e.message}")
-            cover.delete()
             null
         }
+
+    /** Saves the image in [stream] as a JPEG cover. */
+    fun saveCover(stream: InputStream, maxSize: Int): File? {
+        val bitmap = BitmapFactory.decodeStream(stream) ?: return null
+        val longest = maxOf(bitmap.width, bitmap.height)
+        val scaled =
+            if (maxSize > 0 && longest > maxSize) {
+                Bitmap.createScaledBitmap(
+                    bitmap,
+                    bitmap.width * maxSize / longest,
+                    bitmap.height * maxSize / longest,
+                    true)
+            } else {
+                bitmap
+            }
+        val cover = temp("jpg")
+        cover.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        return cover
     }
 
     fun temp(extension: String): File =

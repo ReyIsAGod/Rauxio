@@ -534,6 +534,8 @@
     <string name="set_wifi_only_desc">Do not download songs on mobile data</string>
     <string name="err_discover_wifi">Connect to Wi-Fi to download</string>
     <string name="lbl_discover_remove">Remove from Playlists tab</string>
+    <string name="set_store_in_files">Store metadata and covers in song files</string>
+    <string name="set_store_in_files_desc">Write them into every song on this phone, without replacing what a file already has</string>
     <string name="set_download_format">Download audio format</string>
     <string name="set_write_tags">Write album and year to files</string>
     <string name="set_write_tags_desc">Title and artist are always written</string>

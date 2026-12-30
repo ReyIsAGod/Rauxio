@@ -63,6 +63,12 @@
             app:summary="@string/set_wifi_only_desc"
             app:title="@string/set_wifi_only" />
 
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="@string/set_key_store_in_files"
+            app:summary="@string/set_store_in_files_desc"
+            app:title="@string/set_store_in_files" />
+
         <ListPreference
             app:defaultValue="mp3"
             app:entries="@array/entries_download_format"

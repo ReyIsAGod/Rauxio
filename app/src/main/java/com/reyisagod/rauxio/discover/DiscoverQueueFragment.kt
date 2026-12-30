@@ -17,6 +17,11 @@
 
 package com.reyisagod.rauxio.discover
 
+import com.reyisagod.rauxio.util.getAttrColorCompat
+import com.google.android.material.R as MR
+import com.google.android.material.shape.MaterialShapeDrawable
+import android.view.MotionEvent
+import android.graphics.Canvas
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.ViewGroup
@@ -82,6 +87,37 @@ class DiscoverQueueFragment : ViewBindingFragment<FragmentQueueBinding>() {
                                 this@DiscoverQueueFragment.adapter.moveLocal(from, to)
                                 model.player.move(from, to)
                                 return true
+                            }
+
+                            // Only the row slides, uncovering the delete icon underneath.
+                            override fun onChildDraw(
+                                c: Canvas,
+                                recyclerView: RecyclerView,
+                                viewHolder: RecyclerView.ViewHolder,
+                                dX: Float,
+                                dY: Float,
+                                actionState: Int,
+                                isCurrentlyActive: Boolean,
+                            ) {
+                                val row = (viewHolder as DiscoverQueueAdapter.Holder).binding
+                                if (actionState == ItemTouchHelper.ACTION_STATE_SWIPE) {
+                                    row.background.isInvisible = dX == 0f
+                                    row.body.translationX = dX
+                                } else {
+                                    super.onChildDraw(
+                                        c, recyclerView, viewHolder, dX, dY, actionState,
+                                        isCurrentlyActive)
+                                }
+                            }
+
+                            override fun clearView(
+                                recyclerView: RecyclerView,
+                                viewHolder: RecyclerView.ViewHolder,
+                            ) {
+                                super.clearView(recyclerView, viewHolder)
+                                val row = (viewHolder as DiscoverQueueAdapter.Holder).binding
+                                row.body.translationX = 0f
+                                row.background.isInvisible = true
                             }
 
                             override fun onSwiped(
@@ -177,7 +213,14 @@ class DiscoverQueueFragment : ViewBindingFragment<FragmentQueueBinding>() {
         override fun getItemCount() = tracks.size
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
-            Holder(ItemEditableSongBinding.inflate(parent.context.inflater, parent, false))
+            Holder(
+                ItemEditableSongBinding.inflate(parent.context.inflater, parent, false).apply {
+                    // Without a background the delete icon underneath shows through the row.
+                    body.background =
+                        MaterialShapeDrawable.createWithElevationOverlay(root.context).apply {
+                            fillColor = root.context.getAttrColorCompat(MR.attr.colorSurfaceContainerHigh)
+                        }
+                })
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val binding = holder.binding
@@ -201,7 +244,11 @@ class DiscoverQueueFragment : ViewBindingFragment<FragmentQueueBinding>() {
             binding.interactBody.isSelected = isCurrent
             binding.background.isInvisible = true
             binding.body.setOnClickListener { onTap(position) }
-            binding.songDragHandle.setOnClickListener { onPickUp(holder) }
+            // Dragging has to start while the finger is still down, so a click is too late.
+            binding.songDragHandle.setOnTouchListener { _, event ->
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) onPickUp(holder)
+                false
+            }
         }
 
         class Holder(val binding: ItemEditableSongBinding) : RecyclerView.ViewHolder(binding.root)

@@ -17,6 +17,9 @@
 
 package com.reyisagod.rauxio.discover
 
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Job
+import com.reyisagod.rauxio.musikr.tag.Name
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -49,9 +52,111 @@ constructor(
     private val tagger: AudioTagger,
     private val music: MusicRepository,
     private val notifier: ProgressNotifier,
+    private val enricher: MetadataEnricher,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutex = Mutex()
+    private var libraryJob: Job? = null
+
+    /** The songs that [embedLibrary] would need write access to. */
+    fun librarySongs(): List<Song> =
+        music.library?.songs?.toList().orEmpty()
+
+    /** Writes what the app shows for each song, plus what it can find online, into the file. */
+    fun embedLibrary() {
+        if (libraryJob?.isActive == true) return
+        val task = notifier.Task(context.getString(R.string.set_store_in_files))
+        task.progress(context.getString(R.string.lng_metadata_running))
+        libraryJob =
+            scope.launch {
+                val songs = librarySongs()
+                var updated = 0
+                var skipped = 0
+                var failed = 0
+                songs.forEachIndexed { index, song ->
+                    task.progress("$index / ${songs.size}", index, songs.size)
+                    when (mutex.withLock { withContext(Dispatchers.IO) { embed(song) } }) {
+                        R.string.lng_song_updated -> updated++
+                        R.string.lng_nothing_missing -> skipped++
+                        else -> failed++
+                    }
+                }
+                task.finish(
+                    context.getString(R.string.fmt_metadata_done, updated, skipped, failed))
+                if (updated > 0) music.requestIndex(true)
+            }
+    }
+
+    /** Fills in one file. Nothing already in it is changed. */
+    private suspend fun embed(song: Song): Int {
+        var original: File? = null
+        var output: File? = null
+        var cover: File? = null
+        return try {
+            val extension = extension(song.uri)
+            if (extension !in SUPPORTED) return R.string.lng_nothing_missing
+            val before = tagger.temp(extension).also { original = it }
+            context.contentResolver.openInputStream(song.uri)?.use { input ->
+                before.outputStream().use { input.copyTo(it) }
+            } ?: throw IOException("Cannot read ${song.uri}")
+
+            val prefs = DownloadPrefs(context)
+            val tags = tagger.read(before)
+            // Without a codec FFmpeg could not read the file, so it cannot tell what is missing.
+            if (tags.codec == null) return R.string.err_edit_song
+            fun missing(key: String) = tags.values[key].isNullOrBlank()
+            var title = (song.name as? Name.Known)?.raw.orEmpty()
+            var artists = song.artists.mapNotNull { (it.name as? Name.Known)?.raw }
+            // An untagged download is named "Artist - Title".
+            if (artists.isEmpty() && " - " in title) {
+                artists = listOf(title.substringBefore(" - "))
+                title = title.substringAfter(" - ")
+            }
+            var appCover: File? = null
+            if (prefs.writeCovers && !tags.hasCover) {
+                appCover = song.cover?.open()?.use { tagger.saveCover(it, prefs.coverSize) }
+            }
+            cover = appCover
+            val wantsOnline =
+                (prefs.writeTags && (missing("album") || missing("date"))) ||
+                    (prefs.writeCovers && !tags.hasCover && appCover == null)
+            val online = if (wantsOnline) enricher.lookup(title, artists) else null
+            val add =
+                TrackMetadata(
+                    title = title.takeIf { missing("title") && it.isNotBlank() },
+                    artists = if (missing("artist")) artists else emptyList(),
+                    album = online?.album.takeIf { prefs.writeTags && missing("album") },
+                    year = online?.year.takeIf { prefs.writeTags && missing("date") },
+                )
+            if (prefs.writeCovers && !tags.hasCover && cover == null) {
+                cover = online?.artUrl?.let { tagger.downloadCover(it, prefs.coverSize) }
+            }
+            val nothing =
+                add.title == null &&
+                    add.artists.isEmpty() &&
+                    add.album == null &&
+                    add.year == null &&
+                    (tags.hasCover || cover == null)
+            if (nothing) return R.string.lng_nothing_missing
+            if (tags.hasCover) cover = tagger.extractCover(before)
+            val after = tagger.temp(extension).also { output = it }
+            if (tagger.write(before, after, before, add, cover)) {
+                overwrite(song.uri, after, before)
+            } else {
+                R.string.err_edit_song
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // One unreadable or read-only file must not stop the rest.
+            L.e("Could not embed into ${song.uri}: ${e.message}")
+            R.string.err_edit_song
+        } finally {
+            original?.delete()
+            output?.delete()
+            cover?.delete()
+        }
+    }
 
     /** Fills in tags and a cover that [song] lacks. Nothing it already has is changed. */
     fun addMetadata(song: Song, track: SpotifyTrack) =

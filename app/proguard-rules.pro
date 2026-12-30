@@ -51,3 +51,7 @@
 -dontwarn jdk.dynalink.**
 # NewPipeExtractor parses YouTube audio tags with protobuf-lite, which finds fields by reflection.
 -keep class * extends com.google.protobuf.GeneratedMessageLite { *; }
+
+# FFmpegKit's native code calls back into these by name, which shrinking cannot see.
+-keep class com.arthenica.ffmpegkit.** { *; }
+-keep class com.arthenica.smartexception.** { *; }

@@ -17,6 +17,7 @@
 
 package com.reyisagod.rauxio.discover
 
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.ensureActive
@@ -115,6 +116,11 @@ constructor(
             if (waitingForWifi) return@withContext null
             val format = DownloadPrefs(context).format
             val source = fetchAudio(track, format.extension, onProgress) ?: return@withContext null
+            // Do not save a song that was cancelled while it was being fetched.
+            if (!isActive) {
+                source.delete()
+                return@withContext null
+            }
             publish(track, source, format)
         }
 

@@ -17,6 +17,9 @@
 
 package com.reyisagod.rauxio.discover
 
+import timber.log.Timber as L
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 import android.content.Context
 import android.os.SystemClock
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -121,17 +124,19 @@ constructor(
 
     /** Cancels every queued download and the transfer in flight, if any. */
     fun cancelAll() {
-        if (!sessionActive) return
+        if (!sessionActive) {
+            // The notification can outlive the app, leaving nothing to cancel but itself.
+            notifier.cancel()
+            return
+        }
         cancelAllRequested = true
         total -= queue.size
         queue.clear()
         currentJob?.cancel()
-        // No transfer in flight (between items): the worker loop will finish the session,
-        // but make sure the UI does not wait on a worker that is not running.
-        if (currentItem == null && workerJob?.isActive != true) {
-            finishSession()
-        }
-        publish()
+        // Finish now instead of waiting for a blocking lookup or conversion to return.
+        workerJob?.cancel()
+        workerJob = null
+        finishSession()
     }
 
     /** Cancels one queued song, or the transfer in flight if [id] is the current song. */
@@ -180,6 +185,8 @@ constructor(
                     currentJob = job
                     job.await()
                 } catch (e: CancellationException) {
+                    // Everything was cancelled, and this worker must not touch a newer queue.
+                    currentCoroutineContext().ensureActive()
                     currentJob = null
                     if (cancelAllRequested) {
                         currentItem = null
@@ -191,6 +198,11 @@ constructor(
                     currentItem = null
                     publish()
                     continue
+                } catch (e: Throwable) {
+                    // Including errors, such as a native library failing to load: a download
+                    // that goes wrong must fail, not close the app.
+                    L.e(e, "Download crashed")
+                    false
                 }
             currentJob = null
             currentItem = null
@@ -217,19 +229,9 @@ constructor(
     }
 
     private suspend fun execute(item: WorkItem): Boolean {
+        // Progress arrives on background threads, but the queue belongs to the main thread.
         val onBytes: (Long, Long) -> Unit = { downloaded, totalBytes ->
-            if (!bytesStarted) {
-                bytesStarted = true
-                // Start speed sampling at the first byte, not before the (slow) stream
-                // lookup, so the reported speed reflects the transfer itself.
-                notifier.beginBytes()
-            }
-            val now = SystemClock.elapsedRealtime()
-            if (now - lastPostMs >= PROGRESS_POST_MS || (totalBytes > 0 && downloaded >= totalBytes)) {
-                lastPostMs = now
-                currentBytes = notifier.byteText(downloaded, totalBytes)
-                publish()
-            }
+            scope.launch { onProgress(item, downloaded, totalBytes) }
         }
         val playlist = item.playlist
         return if (playlist == null) {
@@ -242,6 +244,23 @@ constructor(
             music.addToPlaylist(listOf(song), current)
             playlistSync.push(current.name.resolve(context), item.track)
             true
+        }
+    }
+
+    private fun onProgress(item: WorkItem, downloaded: Long, totalBytes: Long) {
+        // A cancelled transfer can still report after the next one has started.
+        if (currentItem?.id != item.id) return
+        if (!bytesStarted) {
+            bytesStarted = true
+            // Start speed sampling at the first byte, not before the (slow) stream
+            // lookup, so the reported speed reflects the transfer itself.
+            notifier.beginBytes()
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastPostMs >= PROGRESS_POST_MS || (totalBytes > 0 && downloaded >= totalBytes)) {
+            lastPostMs = now
+            currentBytes = notifier.byteText(downloaded, totalBytes)
+            publish()
         }
     }
 

@@ -15,6 +15,7 @@
     <string name="set_key_observing" translatable="false">auxio_observing</string>
     <string name="set_key_playlist_sync" translatable="false">auxio_playlist_sync</string>
     <string name="set_key_wifi_only" translatable="false">auxio_download_wifi_only</string>
+    <string name="set_key_store_in_files" translatable="false">auxio_store_in_files</string>
     <string name="set_key_format" translatable="false">auxio_download_format</string>
     <string name="set_key_write_tags" translatable="false">auxio_write_tags</string>
     <string name="set_key_covers" translatable="false">auxio_download_covers</string>

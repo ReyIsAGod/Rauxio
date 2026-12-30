@@ -18,6 +18,8 @@
  
 package com.reyisagod.rauxio.settings
 
+import androidx.preference.SwitchPreferenceCompat
+import com.reyisagod.rauxio.discover.LocalSongEditor
 import com.reyisagod.rauxio.discover.DiscoverFilter
 import java.util.Locale
 import androidx.preference.MultiSelectListPreference
@@ -56,6 +58,32 @@ import timber.log.Timber as L
 @AndroidEntryPoint
 class RootPreferenceFragment : BasePreferenceFragment(R.xml.preferences_root) {
     private val musicModel: MusicViewModel by activityViewModels()
+
+    private val storeAccess =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            if (result.resultCode == Activity.RESULT_OK) {
+                editor.embedLibrary()
+            } else {
+                // Turn the switch back off, as nothing was written.
+                findPreference<SwitchPreferenceCompat>(getString(R.string.set_key_store_in_files))
+                    ?.isChecked = false
+            }
+        }
+
+    @Inject lateinit var editor: LocalSongEditor
+
+    private fun storeInFiles() {
+        // Only MediaStore songs need consent, and one request holds at most 2000.
+        val uris =
+            editor.librarySongs().map { it.uri }.filter { it.authority == MediaStore.AUTHORITY }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && uris.isNotEmpty()) {
+            val request =
+                MediaStore.createWriteRequest(requireContext().contentResolver, uris.take(2000))
+            storeAccess.launch(IntentSenderRequest.Builder(request.intentSender).build())
+        } else {
+            editor.embedLibrary()
+        }
+    }
 
     private var metadataPreference: Preference? = null
     private val metadataAccess =
@@ -190,6 +218,9 @@ class RootPreferenceFragment : BasePreferenceFragment(R.xml.preferences_root) {
                 } else {
                     requestMetadataAccess(preference)
                 }
+            }
+            getString(R.string.set_key_store_in_files) -> {
+                if ((preference as SwitchPreferenceCompat).isChecked) storeInFiles()
             }
             getString(R.string.set_key_reindex) -> musicModel.refresh()
             getString(R.string.set_key_rescan) -> musicModel.rescan()
