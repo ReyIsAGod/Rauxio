@@ -81,7 +81,7 @@ constructor(
     private val music: MusicRepository,
     private val playlistSync: PlaylistSync,
     private val follower: ArtistFollower,
-<    private val editor: LocalSongEditor,
+    private val editor: LocalSongEditor,
     private val source: PipeAudioSource,
 ) : ViewModel() {
     val saved = library.playlists
@@ -112,7 +112,7 @@ constructor(
         viewModelScope.launch { follower.changes.collect { refreshArtists() } }
     }
 
-<    fun followArtist(name: String) = follower.follow(name)
+    fun followArtist(name: String) = follower.follow(name)
 
     /** Picks up sign-in and sign-out that happened on other screens. */
     fun refresh() {

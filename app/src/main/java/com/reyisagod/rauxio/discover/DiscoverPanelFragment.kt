@@ -39,6 +39,7 @@ import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -137,7 +138,7 @@ class DiscoverPanelFragment :
                         true
                     }
             }
-<            menu.add(0, R.id.action_open_equalizer, 0, R.string.lbl_equalizer)
+            menu.add(0, R.id.action_open_equalizer, 0, R.string.lbl_equalizer)
                 .setIcon(R.drawable.ic_config_24)
                 .setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
                 .setOnMenuItemClickListener {

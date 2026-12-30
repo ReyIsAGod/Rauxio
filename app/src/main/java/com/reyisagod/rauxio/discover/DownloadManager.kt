@@ -300,10 +300,6 @@ constructor(
         if (downloader.waitingForWifi) R.string.err_discover_wifi
         else R.string.err_discover_download
 
-    private fun downloadError() =
-        if (downloader.waitingForWifi) R.string.err_discover_wifi
-        else R.string.err_discover_download
-
     /** "Artist - Title" display label, matching [TrackDownloader]'s file naming. */
     private fun trackLabel(track: SpotifyTrack): String {
         val artists = track.artists.joinToString()

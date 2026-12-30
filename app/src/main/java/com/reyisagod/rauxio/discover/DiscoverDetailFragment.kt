@@ -151,7 +151,7 @@ class DiscoverDetailFragment : ViewBindingFragment<FragmentDetailBinding>() {
             follow.isVisible = detail.followed != null
             download.isVisible =
                 detail.tracks.isNotEmpty() &&
-<                    isSavable(uri)
+                    isSavable(uri)
             follow.setIcon(
                 if (detail.followed == true) R.drawable.ic_person_check_24
                 else R.drawable.ic_person_add_24)

@@ -79,7 +79,7 @@ class DiscoverQueueFragment : ViewBindingFragment<FragmentQueueBinding>() {
                                     to == RecyclerView.NO_POSITION) {
                                     return false
                                 }
-                                adapter.moveLocal(from, to)
+                                this@DiscoverQueueFragment.adapter.moveLocal(from, to)
                                 model.player.move(from, to)
                                 return true
                             }
@@ -90,7 +90,7 @@ class DiscoverQueueFragment : ViewBindingFragment<FragmentQueueBinding>() {
                             ) {
                                 val position = viewHolder.bindingAdapterPosition
                                 if (position == RecyclerView.NO_POSITION) return
-                                adapter.removeLocal(position)
+                                this@DiscoverQueueFragment.adapter.removeLocal(position)
                                 model.player.removeAt(position)
                             }
                         })

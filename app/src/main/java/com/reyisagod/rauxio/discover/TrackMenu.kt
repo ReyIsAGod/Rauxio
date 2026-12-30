@@ -83,7 +83,7 @@ class TrackMenuDialogFragment : ViewBindingBottomSheetDialogFragment<DialogMenuB
             (0 until menu.size())
                 .map { menu.getItem(it) }
                 .filter { onSpotify || it.itemId !in spotifyOnly }
-<                .filter {
+                .filter {
                     inPlayer ||
                         (it.itemId != R.id.action_add_metadata && it.itemId != R.id.action_replace)
                 }
@@ -137,7 +137,7 @@ class TrackMenuDialogFragment : ViewBindingBottomSheetDialogFragment<DialogMenuB
                 }
             }
             R.id.action_like -> model.toggleLike(track)
-<            R.id.action_add_metadata ->
+            R.id.action_add_metadata ->
                 (parentFragment as? DiscoverPanelFragment)?.editLocal(track, replace = false)
             R.id.action_replace ->
                 (parentFragment as? DiscoverPanelFragment)?.editLocal(track, replace = true)
