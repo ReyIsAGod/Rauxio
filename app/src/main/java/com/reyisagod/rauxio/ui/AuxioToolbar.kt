@@ -321,15 +321,19 @@ constructor(
     @SuppressLint("RestrictedApi")
     private fun showPopupMenu(anchor: View, items: List<MenuItem>) {
         val popup = PopupMenu(context, anchor)
+        // Items added from code may share an itemId (Menu.NONE), so the popup copies get
+        // synthetic unique ids and clicks are mapped back by those, not by itemId.
         val originalItems = mutableMapOf<Int, MenuItem>()
+        var syntheticId = 0
         for (item in items) {
-            popup.menu.add(item.groupId, item.itemId, item.order, item.title).apply {
+            syntheticId++
+            popup.menu.add(item.groupId, syntheticId, item.order, item.title).apply {
                 icon = item.icon
                 isEnabled = item.isEnabled
                 isCheckable = item.isCheckable
                 isChecked = item.isChecked
             }
-            originalItems[item.itemId] = item
+            originalItems[syntheticId] = item
         }
         popup.setOnMenuItemClickListener { clickedItem ->
             val originalItem =

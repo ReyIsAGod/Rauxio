@@ -40,6 +40,7 @@ class DiscoverFragment : Fragment(R.layout.fragment_discover) {
     private var binding: FragmentDiscoverBinding? = null
     private var adapter: DiscoverAdapter? = null
     private var shown: DiscoverContent? = null
+    private var downloads: DownloadUiState = DownloadUiState()
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val binding = FragmentDiscoverBinding.bind(view)
@@ -49,6 +50,12 @@ class DiscoverFragment : Fragment(R.layout.fragment_discover) {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { model.content.collect(::render) }
+                launch {
+                    model.downloadState.collect { state ->
+                        downloads = state
+                        shown?.let { render(it) }
+                    }
+                }
             }
         }
     }
@@ -65,9 +72,23 @@ class DiscoverFragment : Fragment(R.layout.fragment_discover) {
         super.onDestroyView()
     }
 
+    private fun downloadsRow(): DiscoverRow.Text? {
+        if (!downloads.active) return null
+        val count = getString(R.string.fmt_downloads_progress, downloads.done, downloads.total)
+        val bytes = downloads.byteText
+        return DiscoverRow.Text(
+            title = if (bytes.isNullOrBlank()) count else "$count · $bytes",
+            subtitle = downloads.currentLabel,
+            onClick = { DownloadsDialogFragment.show(this) },
+        )
+    }
+
     private fun render(content: DiscoverContent) {
         val rows =
-            when (content) {
+            buildList<DiscoverRow> {
+                downloadsRow()?.let { add(it) }
+                addAll(
+                    when (content) {
                 is DiscoverContent.SignedOut ->
                     listOf(
                         status(R.string.lbl_discover_connect) {
@@ -78,6 +99,7 @@ class DiscoverFragment : Fragment(R.layout.fragment_discover) {
                 is DiscoverContent.Failed ->
                     listOf(status(R.string.lbl_discover_retry, content.retry))
                 is DiscoverContent.Home -> home(content)
+                    })
             }
         adapter?.submit(rows)
         // Re-renders after returning to the screen should keep the scroll position.

@@ -36,7 +36,6 @@ import kotlin.math.abs
 import com.reyisagod.rauxio.R
 import com.reyisagod.rauxio.databinding.FragmentPlaybackPanelBinding
 import com.reyisagod.rauxio.detail.DetailViewModel
-import com.reyisagod.rauxio.list.ListViewModel
 import com.reyisagod.rauxio.music.resolve
 import com.reyisagod.rauxio.music.resolveNames
 import com.reyisagod.rauxio.playback.queue.QueueViewModel
@@ -74,7 +73,6 @@ class PlaybackPanelFragment :
     private val coverPagerAdapter = CoverPagerAdapter(this)
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val detailModel: DetailViewModel by activityViewModels()
-    private val listModel: ListViewModel by activityViewModels()
     private val queueModel: QueueViewModel by viewModels()
     private var userAwarePagerCallback: UserAwarePagerCallback? = null
 
@@ -156,10 +154,11 @@ class PlaybackPanelFragment :
         binding.playbackSkipNext.setOnClickListener { playbackModel.next() }
         binding.playbackShuffle.setOnClickListener { playbackModel.toggleShuffled() }
         binding.playbackMore?.setOnClickListener {
-            playbackModel.song.value?.let {
-                listModel.openMenu(R.menu.playback_song, it, PlaySong.ByItself)
-            }
+            // Shown directly, like the Discover player's menu: the shared menu event is
+            // only collected by list screens, so it could go nowhere from other screens.
+            playbackModel.song.value?.let { PlaybackSongMenu.show(this, it) }
         }
+        binding.playbackDownload?.isVisible = false
 
         // --- VIEWMODEL SETUP --
         collectImmediately(playbackModel.song, ::updateSong)

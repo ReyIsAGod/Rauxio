@@ -35,8 +35,11 @@ import java.net.HttpURLConnection
 import java.net.URL
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import com.reyisagod.rauxio.discover.pipe.Candidate
 import com.reyisagod.rauxio.discover.pipe.PipeAudioSource
@@ -113,6 +116,7 @@ constructor(
                     return@withContext null
                 }
             for (video in videos) {
+                currentCoroutineContext().ensureActive()
                 val url =
                     try {
                         source.downloadStreamUrl(video)
@@ -163,8 +167,13 @@ constructor(
         val mp3File = File(context.cacheDir, "discover_download.mp3")
         try {
             downloadTo(url, sourceFile, onProgress)
+            currentCoroutineContext().ensureActive()
             val metadata = enricher.metadataFor(track)
             if (!transcodeToMp3(sourceFile, mp3File, metadata)) return null
+            // Cancelled while transcoding (a blocking native call): do not publish.
+            currentCoroutineContext().ensureActive()
+            // A cancel requested during the (uninterruptible) transcode stops publication.
+            currentCoroutineContext().ensureActive()
 
             val displayName = uniqueDisplayName(fileName(track))
             val values =
@@ -189,6 +198,8 @@ constructor(
             context.contentResolver.update(uri, done, null, null)
             L.d("Downloaded ${track.uri} as MP3 to $uri")
             return uri
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             L.e("Download failed for ${track.title}: ${e.message}")
             uri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
@@ -199,7 +210,7 @@ constructor(
         }
     }
 
-    private fun downloadTo(
+    private suspend fun downloadTo(
         url: String,
         dest: File,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
@@ -218,6 +229,7 @@ constructor(
                 connection.inputStream.use { input ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
+                        currentCoroutineContext().ensureActive()
                         val read = input.read(buffer)
                         if (read < 0) break
                         // Wi-Fi can drop part way through a song.

@@ -82,16 +82,18 @@ class DiscoverDetailFragment : ViewBindingFragment<FragmentDetailBinding>() {
             setNavigationOnClickListener { findNavController().navigateUp() }
             menu.findItem(R.id.placeholder)?.isVisible = false
             if (uri.startsWith("spotify:playlist:")) {
-                menu.add(R.string.lbl_discover_save).setOnMenuItemClickListener {
-                    model.save(SpotifyPlaylist(uri, title, image))
+                menu.add(0, R.id.action_discover_save, 0, R.string.lbl_discover_save)
+                    .setOnMenuItemClickListener {
+                        model.save(SpotifyPlaylist(uri, title, image))
+                        true
+                    }
+            }
+            menu.add(0, R.id.action_queue_add, 0, R.string.lbl_queue_add)
+                .setOnMenuItemClickListener {
+                    detailModel.detail.value.tracks.forEach { model.player.addToQueue(it) }
                     true
                 }
-            }
-            menu.add(R.string.lbl_queue_add).setOnMenuItemClickListener {
-                detailModel.detail.value.tracks.forEach { model.player.addToQueue(it) }
-                true
-            }
-            menu.add(R.string.lbl_share).setOnMenuItemClickListener {
+            menu.add(0, R.id.action_share, 0, R.string.lbl_share).setOnMenuItemClickListener {
                 // spotify:playlist:id becomes open.spotify.com/playlist/id
                 val path = uri.removePrefix("spotify:").replace(':', '/')
                 ShareCompat.IntentBuilder(requireContext())
@@ -103,7 +105,9 @@ class DiscoverDetailFragment : ViewBindingFragment<FragmentDetailBinding>() {
             setOnMenuItemClickListener(::onMenu)
         }
         val follow =
-            binding.detailNormalToolbar.menu.add(R.string.lbl_discover_follow).apply {
+            binding.detailNormalToolbar.menu
+                .add(0, R.id.action_discover_follow, 0, R.string.lbl_discover_follow)
+                .apply {
                 isVisible = false
                 setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
                 setOnMenuItemClickListener {
@@ -112,7 +116,9 @@ class DiscoverDetailFragment : ViewBindingFragment<FragmentDetailBinding>() {
                 }
             }
         val download =
-            binding.detailNormalToolbar.menu.add(R.string.lbl_discover_download).apply {
+            binding.detailNormalToolbar.menu
+                .add(0, R.id.action_discover_download, 0, R.string.lbl_discover_download)
+                .apply {
                 setIcon(R.drawable.ic_download_24)
                 isVisible = false
                 setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)

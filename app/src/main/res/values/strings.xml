@@ -571,6 +571,12 @@
     <string name="lng_discover_downloaded_batch">Songs downloaded to Music</string>
     <string name="fmt_downloads_progress">%1$d/%2$d songs downloaded</string>
     <string name="fmt_downloads_failed">%1$d/%2$d songs downloaded · %3$d failed</string>
+    <string name="fmt_downloads_cancelled">%1$d/%2$d songs downloaded · cancelled</string>
+    <string name="lng_download_cancelled">Download cancelled</string>
+    <string name="lbl_downloads">Downloads</string>
+    <string name="lbl_download_queued">Queued</string>
+    <string name="lbl_download_downloading">Downloading</string>
+    <string name="lbl_download_cancel_all">Cancel all downloads</string>
     <string name="err_discover_download">Download failed</string>
     <string name="lbl_recognize">Recognize song</string>
     <string name="lbl_recognize_listening">Listening…</string>

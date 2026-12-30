@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ids for Discover toolbar items added from code (menu.add(title) would give them all Menu.NONE). -->
+    <item name="action_discover_save" type="id" />
+    <item name="action_discover_follow" type="id" />
+    <item name="action_discover_like" type="id" />
+    <item name="action_discover_queue" type="id" />
+    <item name="action_discover_download" type="id" />
+</resources>

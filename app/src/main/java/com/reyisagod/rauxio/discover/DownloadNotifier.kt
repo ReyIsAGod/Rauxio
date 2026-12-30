@@ -17,7 +17,9 @@
 
 package com.reyisagod.rauxio.discover
 
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.os.SystemClock
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
@@ -47,20 +49,37 @@ constructor(
                     .build())
     }
 
-    /** Ongoing progress: [downloaded] of [total] songs done, [current] optionally naming the song in flight. */
-    fun progress(title: String, downloaded: Int, total: Int, current: String? = null) {
-        val text = context.getString(R.string.fmt_downloads_progress, downloaded, total)
+    /**
+     * Ongoing progress for the whole download queue: [downloaded] of [total] songs done,
+     * [current] naming the song in flight and [bytes] its size/speed line ("1MB / 3MB ·
+     * 512KB/s"). The byte line goes in the collapsed text too, so size and speed are visible
+     * without expanding, for single songs and batches alike. Batch and queued single
+     * downloads share this one notification (same id, updated in place).
+     */
+    fun progress(
+        title: String,
+        downloaded: Int,
+        total: Int,
+        current: String? = null,
+        bytes: String? = null,
+    ) {
+        val count = context.getString(R.string.fmt_downloads_progress, downloaded, total)
+        val text = if (bytes.isNullOrBlank()) count else "$count · $bytes"
+        val bigText = if (current.isNullOrBlank()) text else "$text\n$current"
         val notification =
             NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_auxio_24)
                 .setContentTitle(title)
                 .setContentText(text)
-                .setStyle(
-                    NotificationCompat.BigTextStyle()
-                        .bigText(if (current.isNullOrBlank()) text else "$text\n$current"))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .setProgress(total, downloaded, total == 0)
+                .addAction(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    context.getString(R.string.lbl_cancel),
+                    cancelPendingIntent(),
+                )
         notify(notification)
     }
 
@@ -93,31 +112,15 @@ constructor(
         return if (speedBytesPerSec > 0) "$size · ${formatSize(speedBytesPerSec)}/s" else size
     }
 
-    /** Ongoing byte-level progress for a single-song transfer. */
-    fun progressBytes(title: String, downloaded: Long, total: Long) {
-        val notification =
-            NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(R.drawable.ic_auxio_24)
-                .setContentTitle(title)
-                .setContentText(byteText(downloaded, total))
-                .setOnlyAlertOnce(true)
-                .setOngoing(true)
-        if (total in 1..Int.MAX_VALUE.toLong()) {
-            notification.setProgress(
-                total.toInt(), downloaded.coerceAtMost(total).toInt(), false)
-        } else {
-            notification.setProgress(0, 0, true)
-        }
-        notify(notification)
-    }
-
-    /** Final, dismissible summary once every song in the batch has been attempted. */
-    fun finished(title: String, downloaded: Int, total: Int, failed: Int) {
+    /** Final, dismissible summary once every queued download has been attempted or cancelled. */
+    fun finished(title: String, downloaded: Int, total: Int, failed: Int, cancelled: Boolean = false) {
         val text =
-            if (failed > 0) {
-                context.getString(R.string.fmt_downloads_failed, downloaded, total, failed)
-            } else {
-                context.getString(R.string.fmt_downloads_progress, downloaded, total)
+            when {
+                cancelled ->
+                    context.getString(R.string.fmt_downloads_cancelled, downloaded, total)
+                failed > 0 ->
+                    context.getString(R.string.fmt_downloads_failed, downloaded, total, failed)
+                else -> context.getString(R.string.fmt_downloads_progress, downloaded, total)
             }
         val notification =
             NotificationCompat.Builder(context, CHANNEL)
@@ -131,6 +134,18 @@ constructor(
 
     fun cancel() {
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+    }
+
+    private fun cancelPendingIntent(): PendingIntent {
+        val intent =
+            Intent(context, DownloadCancelReceiver::class.java)
+                .setAction(DownloadCancelReceiver.ACTION_CANCEL_ALL)
+        return PendingIntent.getBroadcast(
+            context,
+            CANCEL_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
     }
 
     private fun notify(notification: NotificationCompat.Builder) {
@@ -159,6 +174,7 @@ constructor(
     private companion object {
         const val CHANNEL = "rauxio_downloads"
         const val NOTIFICATION_ID = 0x5272
+        const val CANCEL_REQUEST_CODE = 0x5273
         const val SPEED_SAMPLE_MS = 200L
     }
 }

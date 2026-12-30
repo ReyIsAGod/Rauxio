@@ -22,7 +22,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import com.reyisagod.rauxio.util.ProgressNotifier
 import android.content.Intent
 import android.app.PendingIntent
-import android.os.SystemClock
 import com.reyisagod.rauxio.music.resolve
 import android.content.SharedPreferences
 import android.content.Context
@@ -75,8 +74,7 @@ constructor(
     private val filter: DiscoverFilter,
     private val notifier: ProgressNotifier,
     @ApplicationContext private val appContext: Context,
-    private val downloader: TrackDownloader,
-    private val downloadNotifier: DownloadNotifier,
+    private val downloads: DownloadManager,
     private val likedSync: LikedSync,
     private val music: MusicRepository,
     private val playlistSync: PlaylistSync,
@@ -91,24 +89,18 @@ constructor(
     /** Which of the tracks looked at so far are in Liked Songs. */
     val liked = _liked.asStateFlow()
     private var job: Job? = null
-    private sealed interface DownloadRequest {
-        data class Single(val track: SpotifyTrack, val playlist: Playlist? = null) :
-            DownloadRequest
 
-        data class Batch(val tracks: List<SpotifyTrack>, val title: String) : DownloadRequest
-    }
-
-    private val downloadQueue = ArrayDeque<DownloadRequest>()
-    private var downloadWorker: Job? = null
-
-    private companion object {
-        /** Minimum gap between byte-progress notification posts during a transfer. */
-        const val PROGRESS_POST_MS = 500L
-    }
+    /** Active download queue state (progress, current song, queued songs), for the UI. */
+    val downloadState = downloads.state
 
     init {
         viewModelScope.launch {
             client.likeChanges.collect { (uri, liked) -> _liked.value += uri to liked }
+        }
+        viewModelScope.launch {
+            downloads.messageEvent.flow.collect { message ->
+                message?.let { _message.value = it }
+            }
         }
     }
 
@@ -212,14 +204,20 @@ constructor(
      */
     fun addToLocalPlaylist(playlist: Playlist, track: SpotifyTrack) {
         _message.value = R.string.lng_discover_downloading
-        enqueue(DownloadRequest.Single(track, playlist))
+        downloads.addToLocalPlaylist(playlist, track)
     }
 
     /** Downloads [track] into the local Music folder so the local library can scan it. */
     fun download(track: SpotifyTrack) {
         _message.value = R.string.lng_discover_downloading
-        enqueue(DownloadRequest.Single(track))
+        downloads.download(track)
     }
+
+    /** Cancels every queued download and the transfer in flight. */
+    fun cancelAllDownloads() = downloads.cancelAll()
+
+    /** Cancels one queued (or the current) download by id. */
+    fun cancelDownload(id: Long) = downloads.cancelItem(id)
 
     /**
      * Downloads every track in [tracks] (e.g. a whole playlist or album) into the local Music
@@ -229,118 +227,7 @@ constructor(
     fun downloadAll(tracks: List<SpotifyTrack>, title: String) {
         if (tracks.isEmpty()) return
         _message.value = R.string.lng_discover_downloading
-        enqueue(DownloadRequest.Batch(tracks, title))
-    }
-
-    /**
-     * Runs download requests one at a time, in tap order. Requests made while one is running
-     * are queued rather than dropped, so tapping Download on several songs in a row downloads
-     * each of them, with the notification following the song currently transferring.
-     * ([TrackDownloader] shares fixed temp file names, so transfers must not overlap.)
-     */
-    private fun enqueue(request: DownloadRequest) {
-        downloadQueue.addLast(request)
-        if (downloadWorker?.isActive == true) return
-        downloadWorker = viewModelScope.launch { runDownloads() }
-    }
-
-    private suspend fun runDownloads() {
-        while (downloadQueue.isNotEmpty()) {
-            val request = downloadQueue.removeFirst()
-            try {
-                when (request) {
-                    is DownloadRequest.Single -> runSingle(request)
-                    is DownloadRequest.Batch -> runBatch(request)
-                }
-            } catch (e: CancellationException) {
-                downloadNotifier.cancel()
-                throw e
-            }
-        }
-    }
-
-    private suspend fun runSingle(request: DownloadRequest.Single) {
-        val track = request.track
-        val label = trackLabel(track)
-        var lastPostMs = 0L
-        val onBytes: (Long, Long) -> Unit = { downloaded, total ->
-            val now = SystemClock.elapsedRealtime()
-            if (now - lastPostMs >= PROGRESS_POST_MS || (total > 0 && downloaded >= total)) {
-                lastPostMs = now
-                downloadNotifier.progressBytes(label, downloaded, total)
-            }
-        }
-        downloadNotifier.beginBytes()
-        downloadNotifier.progress(label, 0, 1)
-        val playlist = request.playlist
-        if (playlist == null) {
-            val ok = downloader.download(track, onBytes) != null
-            if (ok) music.requestIndex(true)
-            downloadNotifier.finished(label, if (ok) 1 else 0, 1, failed = if (ok) 0 else 1)
-            _message.value =
-                if (ok) R.string.lng_discover_downloaded else downloadError()
-        } else {
-            val song = downloader.downloadAndIndex(track, onBytes)
-            if (song == null) {
-                downloadNotifier.finished(label, 0, 1, failed = 1)
-                _message.value = downloadError()
-                return
-            }
-            val current = music.library?.findPlaylist(playlist.uid) ?: playlist
-            music.addToPlaylist(listOf(song), current)
-            playlistSync.push(current.name.resolve(appContext), track)
-            downloadNotifier.finished(label, 1, 1, failed = 0)
-            _message.value = R.string.lng_discover_added
-        }
-    }
-
-    private suspend fun runBatch(request: DownloadRequest.Batch) {
-        val tracks = request.tracks
-        val title = request.title
-        var downloaded = 0
-        var failed = 0
-        downloadNotifier.progress(title, downloaded, tracks.size)
-        for (track in tracks) {
-            val label = trackLabel(track)
-            var lastPostMs = 0L
-            val done = downloaded
-            downloadNotifier.beginBytes()
-            downloadNotifier.progress(title, downloaded, tracks.size, label)
-            val onBytes: (Long, Long) -> Unit = { bytes, total ->
-                val now = SystemClock.elapsedRealtime()
-                if (now - lastPostMs >= PROGRESS_POST_MS || (total > 0 && bytes >= total)) {
-                    lastPostMs = now
-                    downloadNotifier.progress(
-                        title,
-                        done,
-                        tracks.size,
-                        "$label · ${downloadNotifier.byteText(bytes, total)}")
-                }
-            }
-            if (downloader.download(track, onBytes) != null) {
-                downloaded++
-            } else {
-                failed++
-            }
-        }
-        music.requestIndex(true)
-        downloadNotifier.finished(title, downloaded, tracks.size, failed)
-        _message.value =
-            if (downloaded == 0) {
-                downloadError()
-            } else {
-                R.string.lng_discover_downloaded_batch
-            }
-    }
-
-    private fun downloadError() =
-        if (downloader.waitingForWifi) R.string.err_discover_wifi
-        else R.string.err_discover_download
-
-    /** "Artist - Title" display label, matching [TrackDownloader]'s file naming. */
-    private fun trackLabel(track: SpotifyTrack): String {
-        val artists = track.artists.joinToString()
-        return if (artists.isEmpty()) track.title else "$artists - ${track.title}"
+        downloads.downloadAll(tracks, title)
     }
 
     /** Runs a one-off action, reporting failure instead of replacing the screen. */

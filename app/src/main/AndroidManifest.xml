@@ -190,6 +190,11 @@
                 android:resource="@xml/widget_info" />
         </receiver>
 
+        <!-- Cancel action on the download progress notification. -->
+        <receiver
+            android:name=".discover.DownloadCancelReceiver"
+            android:exported="false" />
+
         <!-- Tasker 'start service' integration -->
         <activity
             android:name=".tasker.ActivityConfigStartAction"

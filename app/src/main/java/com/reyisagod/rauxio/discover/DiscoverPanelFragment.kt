@@ -33,7 +33,6 @@ import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -73,10 +72,13 @@ class DiscoverPanelFragment :
         }
         binding.playbackToolbar.apply {
             menu.clear()
-            // The smallest layout has no room beside the title, so the heart goes up here.
-            if (binding.playbackLike == null) {
+            // The smallest layout has no room beside the title, so the heart goes up here,
+            // with the download action right next to it. On larger layouts both are buttons
+            // beside the song info instead (see below).
+            val inToolbar = binding.playbackLike == null
+            if (inToolbar) {
                 likeItem =
-                    menu.add(R.string.lbl_discover_like).apply {
+                    menu.add(0, R.id.action_discover_like, 0, R.string.lbl_discover_like).apply {
                         setIcon(R.drawable.ic_heart_24)
                         setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
                         setOnMenuItemClickListener {
@@ -84,26 +86,27 @@ class DiscoverPanelFragment :
                             true
                         }
                     }
+                menu.add(0, R.id.action_discover_download, 0, R.string.lbl_discover_download)
+                    .setIcon(R.drawable.ic_download_24)
+                    .setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                    .setOnMenuItemClickListener {
+                        model.player.state.value.track?.let { model.download(it) }
+                        true
+                    }
             }
-            menu.add(R.string.lbl_equalizer)
+            menu.add(0, R.id.action_open_equalizer, 0, R.string.lbl_equalizer)
                 .setIcon(R.drawable.ic_config_24)
                 .setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
                 .setOnMenuItemClickListener {
                     EqualizerDialog().show(childFragmentManager, "equalizer")
                     true
                 }
-            menu.add(R.string.lbl_queue)
+            menu.add(0, R.id.action_discover_queue, 0, R.string.lbl_queue)
                 .setIcon(R.drawable.ic_song_24)
                 .setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
                 .setOnMenuItemClickListener {
-                    showQueue()
-                    true
-                }
-            menu.add(R.string.lbl_discover_download)
-                .setIcon(R.drawable.ic_download_24)
-                .setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
-                .setOnMenuItemClickListener {
-                    model.player.state.value.track?.let { model.download(it) }
+                    // The shared queue sheet, filled with Discover tracks while active.
+                    playbackModel.openQueue()
                     true
                 }
             refreshMenu()
@@ -133,6 +136,12 @@ class DiscoverPanelFragment :
         binding.playbackLike?.apply {
             isVisible = true
             setOnClickListener { toggleLike() }
+        }
+        binding.playbackDownload?.apply {
+            isVisible = true
+            setOnClickListener {
+                model.player.state.value.track?.let { model.download(it) }
+            }
         }
         binding.playbackMore?.setOnClickListener {
             model.player.state.value.track?.let { TrackMenu.show(this, model, it) }
@@ -188,20 +197,6 @@ class DiscoverPanelFragment :
             if (liked) R.string.lbl_discover_unlike else R.string.lbl_discover_like)
         // The heart is in the toolbar on the smallest layout, so redraw it there.
         if (likeItem != null) binding?.playbackToolbar?.refreshMenu()
-    }
-
-    private fun showQueue() {
-        val state = model.player.state.value
-        val titles =
-            state.queue.map { "${it.title} · ${it.artists.joinToString()}" }.toTypedArray()
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.lbl_queue)
-            .setSingleChoiceItems(titles, state.index) { dialog, which ->
-                // Ignore a choice made against a queue that has since been replaced.
-                if (model.player.state.value.queue === state.queue) model.player.goTo(which)
-                dialog.dismiss()
-            }
-            .show()
     }
 
     override fun onSeekConfirmed(positionDs: Long) {

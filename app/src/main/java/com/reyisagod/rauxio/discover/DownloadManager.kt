@@ -1,0 +1,317 @@
+/*
+ * Copyright (c) 2026 Rauxio Project
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package com.reyisagod.rauxio.discover
+
+import android.content.Context
+import android.os.SystemClock
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.atomic.AtomicLong
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import com.reyisagod.rauxio.R
+import com.reyisagod.rauxio.discover.spotify.SpotifyTrack
+import com.reyisagod.rauxio.music.MusicRepository
+import com.reyisagod.rauxio.music.resolve
+import com.reyisagod.rauxio.musikr.Playlist
+import com.reyisagod.rauxio.util.MutableEvent
+
+/** One song still waiting or transferring, for the in-app downloads list. */
+data class DownloadItemUi(
+    val id: Long,
+    val label: String,
+    val isCurrent: Boolean,
+)
+
+/** Snapshot of the active download queue, for the notification and the in-app list. */
+data class DownloadUiState(
+    val active: Boolean = false,
+    val done: Int = 0,
+    val total: Int = 0,
+    val currentLabel: String? = null,
+    val byteText: String? = null,
+    val items: List<DownloadItemUi> = emptyList(),
+)
+
+/**
+ * Owns the download queue. Every request — single songs, add-to-playlist and whole
+ * playlists — is flattened into per-song items that run one at a time under a single
+ * aggregated progress notification ("2/5 songs downloaded · current song · 1MB / 3MB ·
+ * 512KB/s" with a Cancel action), instead of each request posting its own 0/1 (or n/m)
+ * notification and finishing over the previous one. The queue can be cancelled all at
+ * once (notification action, in-app) or per song (in-app list).
+ * ([TrackDownloader] shares fixed temp file names, so transfers must not overlap.)
+ */
+@Singleton
+class DownloadManager
+@Inject
+constructor(
+    @ApplicationContext private val context: Context,
+    private val downloader: TrackDownloader,
+    private val music: MusicRepository,
+    private val notifier: DownloadNotifier,
+    private val playlistSync: PlaylistSync,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** One-shot toast messages for the UI layer to show. */
+    val messageEvent = MutableEvent<Int>()
+
+    private val _state = MutableStateFlow(DownloadUiState())
+    val state = _state.asStateFlow()
+
+    private data class WorkItem(
+        val id: Long,
+        val track: SpotifyTrack,
+        val label: String,
+        val playlist: Playlist? = null,
+        val batchTitle: String? = null,
+    )
+
+    private val queue = ArrayDeque<WorkItem>()
+    private var workerJob: Job? = null
+    private var currentJob: Job? = null
+    private var currentItem: WorkItem? = null
+
+    private var sessionTitle: String? = null
+    private var sessionActive = false
+    private var sessionHadBatch = false
+    private var cancelAllRequested = false
+    private var done = 0
+    private var failed = 0
+    private var total = 0
+    private var currentBytes: String? = null
+    private var bytesStarted = false
+    private var lastPostMs = 0L
+
+    private val nextId = AtomicLong(1)
+
+    fun download(track: SpotifyTrack) = enqueue(listOf(WorkItem(newId(), track, trackLabel(track))))
+
+    fun addToLocalPlaylist(playlist: Playlist, track: SpotifyTrack) =
+        enqueue(listOf(WorkItem(newId(), track, trackLabel(track), playlist = playlist)))
+
+    fun downloadAll(tracks: List<SpotifyTrack>, title: String) {
+        if (tracks.isEmpty()) return
+        enqueue(tracks.map { WorkItem(newId(), it, trackLabel(it), batchTitle = title) }, title)
+    }
+
+    /** Cancels every queued download and the transfer in flight, if any. */
+    fun cancelAll() {
+        if (!sessionActive) return
+        cancelAllRequested = true
+        total -= queue.size
+        queue.clear()
+        currentJob?.cancel()
+        // No transfer in flight (between items): the worker loop will finish the session,
+        // but make sure the UI does not wait on a worker that is not running.
+        if (currentItem == null && workerJob?.isActive != true) {
+            finishSession()
+        }
+        publish()
+    }
+
+    /** Cancels one queued song, or the transfer in flight if [id] is the current song. */
+    fun cancelItem(id: Long) {
+        if (currentItem?.id == id) {
+            currentJob?.cancel()
+            messageEvent.put(R.string.lng_download_cancelled)
+            return
+        }
+        val removed = queue.count { it.id == id }
+        if (removed > 0) {
+            queue.removeAll { it.id == id }
+            total -= removed
+            publish()
+        }
+    }
+
+    private fun newId() = nextId.getAndIncrement()
+
+    private fun enqueue(items: List<WorkItem>, batchTitle: String? = null) {
+        if (items.isEmpty()) return
+        if (!sessionActive) {
+            sessionTitle = batchTitle ?: items.first().label
+        }
+        if (batchTitle != null) sessionHadBatch = true
+        queue.addAll(items)
+        total += items.size
+        sessionActive = true
+        publish()
+        if (workerJob?.isActive != true) {
+            workerJob = scope.launch { runLoop() }
+        }
+    }
+
+    private suspend fun runLoop() {
+        while (true) {
+            val item = queue.removeFirstOrNull() ?: break
+            currentItem = item
+            currentBytes = null
+            bytesStarted = false
+            lastPostMs = 0L
+            publish()
+            val success =
+                try {
+                    val job = scope.async { execute(item) }
+                    currentJob = job
+                    job.await()
+                } catch (e: CancellationException) {
+                    currentJob = null
+                    if (cancelAllRequested) {
+                        currentItem = null
+                        break
+                    }
+                    // Single-song cancel from the in-app list: drop it from the totals
+                    // and move on to the next queued download.
+                    total--
+                    currentItem = null
+                    publish()
+                    continue
+                }
+            currentJob = null
+            currentItem = null
+            currentBytes = null
+            if (success) {
+                done++
+                if (item.batchTitle == null) {
+                    messageEvent.put(
+                        if (item.playlist != null) {
+                            R.string.lng_discover_added
+                        } else {
+                            R.string.lng_discover_downloaded
+                        })
+                }
+            } else {
+                failed++
+                if (item.batchTitle == null) {
+                    messageEvent.put(downloadError())
+                }
+            }
+            publish()
+        }
+        finishSession()
+    }
+
+    private suspend fun execute(item: WorkItem): Boolean {
+        val onBytes: (Long, Long) -> Unit = { downloaded, totalBytes ->
+            if (!bytesStarted) {
+                bytesStarted = true
+                // Start speed sampling at the first byte, not before the (slow) stream
+                // lookup, so the reported speed reflects the transfer itself.
+                notifier.beginBytes()
+            }
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastPostMs >= PROGRESS_POST_MS || (totalBytes > 0 && downloaded >= totalBytes)) {
+                lastPostMs = now
+                currentBytes = notifier.byteText(downloaded, totalBytes)
+                publish()
+            }
+        }
+        val playlist = item.playlist
+        return if (playlist == null) {
+            val uri = downloader.download(item.track, onBytes)
+            if (uri != null) music.requestIndex(true)
+            uri != null
+        } else {
+            val song = downloader.downloadAndIndex(item.track, onBytes) ?: return false
+            val current = music.library?.findPlaylist(playlist.uid) ?: playlist
+            music.addToPlaylist(listOf(song), current)
+            playlistSync.push(current.name.resolve(context), item.track)
+            true
+        }
+    }
+
+    private fun finishSession() {
+        currentItem = null
+        currentJob = null
+        if (!sessionActive) return
+        val title = sessionTitle ?: context.getString(R.string.lbl_discover_download)
+        val cancelled = cancelAllRequested
+        notifier.finished(title, done, total.coerceAtLeast(done), failed, cancelled)
+        if (cancelled) {
+            messageEvent.put(R.string.lng_download_cancelled)
+        } else if (sessionHadBatch) {
+            messageEvent.put(
+                if (done == 0) downloadError()
+                else R.string.lng_discover_downloaded_batch)
+            music.requestIndex(true)
+        }
+        sessionActive = false
+        sessionHadBatch = false
+        cancelAllRequested = false
+        sessionTitle = null
+        done = 0
+        failed = 0
+        total = 0
+        currentBytes = null
+        _state.value = DownloadUiState()
+    }
+
+    private fun publish() {
+        val items = buildList {
+            currentItem?.let { add(DownloadItemUi(it.id, it.label, isCurrent = true)) }
+            queue.forEach { add(DownloadItemUi(it.id, it.label, isCurrent = false)) }
+        }
+        _state.value =
+            DownloadUiState(
+                active = sessionActive,
+                done = done,
+                total = total,
+                currentLabel = currentItem?.label,
+                byteText = currentBytes,
+                items = items,
+            )
+        if (sessionActive && (currentItem != null || items.isNotEmpty())) {
+            notifier.progress(
+                sessionTitle ?: context.getString(R.string.lbl_discover_download),
+                done,
+                total,
+                currentItem?.label,
+                currentBytes,
+            )
+        }
+    }
+
+    private fun downloadError() =
+        if (downloader.waitingForWifi) R.string.err_discover_wifi
+        else R.string.err_discover_download
+
+    private fun downloadError() =
+        if (downloader.waitingForWifi) R.string.err_discover_wifi
+        else R.string.err_discover_download
+
+    /** "Artist - Title" display label, matching [TrackDownloader]'s file naming. */
+    private fun trackLabel(track: SpotifyTrack): String {
+        val artists = track.artists.joinToString()
+        return if (artists.isEmpty()) track.title else "$artists - ${track.title}"
+    }
+
+    private companion object {
+        /** Minimum gap between byte-progress notification posts during a transfer. */
+        const val PROGRESS_POST_MS = 500L
+    }
+}

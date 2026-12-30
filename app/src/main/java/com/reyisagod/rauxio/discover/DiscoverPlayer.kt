@@ -162,6 +162,86 @@ constructor(
         if (target != index) load(target)
     }
 
+    /** Moves the queue item at [from] to [to] (drag reorder in the queue sheet). */
+    fun move(from: Int, to: Int) {
+        if (from == to || from !in queue.indices || to !in queue.indices) return
+        val moved = queue.toMutableList().apply { add(to, removeAt(from)) }
+        queue = moved
+        // Unshuffling after a manual reorder keeps the reordered queue.
+        ordered = moved
+        index =
+            when {
+                index == from -> to
+                from < index && to >= index -> index - 1
+                from > index && to <= index -> index + 1
+                else -> index
+            }
+        _state.value = _state.value.copy(queue = queue, index = index)
+    }
+
+    /** Removes the queue item at [position]; removing the playing item advances playback. */
+    fun removeAt(position: Int) {
+        if (position !in queue.indices) return
+        if (queue.size == 1) {
+            stop()
+            return
+        }
+        val remaining = queue.toMutableList().apply { removeAt(position) }
+        queue = remaining
+        ordered = remaining
+        when {
+            position < index -> {
+                index--
+                _state.value = _state.value.copy(queue = queue, index = index)
+            }
+            position == index -> {
+                index = minOf(position, queue.lastIndex)
+                load(index)
+            }
+            else -> _state.value = _state.value.copy(queue = queue, index = index)
+        }
+    }
+
+    /** Moves the queue item at [from] to [to] (drag reorder in the queue sheet). */
+    fun move(from: Int, to: Int) {
+        if (from == to || from !in queue.indices || to !in queue.indices) return
+        val moved = queue.toMutableList().apply { add(to, removeAt(from)) }
+        queue = moved
+        // Unshuffling after a manual reorder keeps the reordered queue.
+        ordered = moved
+        index =
+            when {
+                index == from -> to
+                from < index && to >= index -> index - 1
+                from > index && to <= index -> index + 1
+                else -> index
+            }
+        _state.value = _state.value.copy(queue = queue, index = index)
+    }
+
+    /** Removes the queue item at [position]; removing the playing item advances playback. */
+    fun removeAt(position: Int) {
+        if (position !in queue.indices) return
+        if (queue.size == 1) {
+            stop()
+            return
+        }
+        val remaining = queue.toMutableList().apply { removeAt(position) }
+        queue = remaining
+        ordered = remaining
+        when {
+            position < index -> {
+                index--
+                _state.value = _state.value.copy(queue = queue, index = index)
+            }
+            position == index -> {
+                index = minOf(position, queue.lastIndex)
+                load(index)
+            }
+            else -> _state.value = _state.value.copy(queue = queue, index = index)
+        }
+    }
+
     /** Builds a fresh state for a track while keeping the session-wide settings. */
     private fun stateFor(
         track: SpotifyTrack,

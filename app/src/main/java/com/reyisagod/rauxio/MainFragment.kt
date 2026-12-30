@@ -48,6 +48,7 @@ import kotlin.math.min
 import com.reyisagod.rauxio.databinding.FragmentMainBinding
 import com.reyisagod.rauxio.discover.DiscoverBarFragment
 import com.reyisagod.rauxio.discover.DiscoverPanelFragment
+import com.reyisagod.rauxio.discover.DiscoverQueueFragment
 import com.reyisagod.rauxio.discover.DiscoverViewModel
 import com.reyisagod.rauxio.detail.DetailViewModel
 import com.reyisagod.rauxio.detail.Show
@@ -63,6 +64,7 @@ import com.reyisagod.rauxio.playback.PlaybackPanelFragment
 import com.reyisagod.rauxio.playback.PlaybackBottomSheetBehavior
 import com.reyisagod.rauxio.playback.PlaybackViewModel
 import com.reyisagod.rauxio.playback.queue.QueueBottomSheetBehavior
+import com.reyisagod.rauxio.playback.queue.QueueFragment
 import com.reyisagod.rauxio.detail.WorkingPlaylistSection
 import com.reyisagod.rauxio.ui.DialogAwareNavigationListener
 import com.reyisagod.rauxio.ui.UISettings
@@ -375,7 +377,7 @@ class MainFragment :
             binding.playbackPanelFragment.alpha = min(playbackInRatio, queuePanelRatio)
             binding.queueFragment.alpha = queueInRatio
 
-            if (playbackModel.song.value != null && !discoverActive) {
+            if (playbackModel.song.value != null || discoverActive) {
                 // Playback sheet intercepts queue sheet touch events, prevent that from
                 // occurring by disabling dragging whenever the queue sheet is expanded.
                 playbackSheetBehavior.isDraggable =
@@ -399,7 +401,7 @@ class MainFragment :
             // Queue sheet (not queue content) should fade out with the playback panel.
             alpha = playbackInRatio
             // Prevent interactions when the queue sheet fully fades out.
-            binding.queueSheet.isInvisible = alpha == 0f || discoverActive
+            binding.queueSheet.isInvisible = alpha == 0f
         }
 
         // Prevent interactions when the queue content fully fades out.
@@ -633,20 +635,23 @@ class MainFragment :
                 .replace(
                     R.id.playback_panel_fragment,
                     if (discover) DiscoverPanelFragment() else PlaybackPanelFragment())
+                // The queue sheet is shared too; its content follows the active session so
+                // the online queue looks like the offline one, at the bottom of the panel.
+                .replace(
+                    R.id.queue_fragment,
+                    if (discover) DiscoverQueueFragment() else QueueFragment())
                 .commit()
         }
         updateSong(playbackModel.song.value)
-        // The queue sheet lists local songs only.
         val queueBehavior =
             requireBinding().queueSheet.coordinatorLayoutBehavior as QueueBottomSheetBehavior?
-        queueBehavior?.isDraggable = !discover
+        queueBehavior?.isDraggable = true
         if (discover) {
             // An expanded queue may have left the player sheet locked.
             requireBinding().playbackSheet.coordinatorLayoutBehavior?.let {
                 (it as PlaybackBottomSheetBehavior).isDraggable = true
             }
         }
-        if (discover) queueBehavior?.state = BackportBottomSheetBehavior.STATE_COLLAPSED
     }
 
     private fun handlePanel(panel: OpenPanel?) {
