@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto"
+    app:title="@string/set_discover">
+
+    <PreferenceCategory app:title="@string/set_spotify">
+
+        <Preference
+            app:key="@string/set_key_spotify"
+            app:title="@string/set_spotify" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="@string/set_key_playlist_sync"
+            app:summary="@string/set_playlist_sync_desc"
+            app:title="@string/set_playlist_sync" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/set_search_filter">
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="@string/set_key_newpipe_search"
+            app:summary="@string/set_newpipe_search_desc"
+            app:title="@string/set_newpipe_search" />
+
+        <MultiSelectListPreference
+            app:key="@string/set_key_blocked_languages"
+            app:title="@string/set_blocked_languages"
+            app:summary="@string/set_blocked_desc" />
+
+        <MultiSelectListPreference
+            app:key="@string/set_key_blocked_countries"
+            app:title="@string/set_blocked_countries"
+            app:summary="@string/set_blocked_desc" />
+
+    </PreferenceCategory>
+</PreferenceScreen>

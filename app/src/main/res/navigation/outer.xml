@@ -34,9 +34,25 @@
             android:id="@+id/audio_peferences"
             app:destination="@id/audio_preferences_fragment" />
         <action
+            android:id="@+id/discover_preferences"
+            app:destination="@id/discover_preferences_fragment" />
+        <action
+            android:id="@+id/download_preferences"
+            app:destination="@id/download_preferences_fragment" />
+        <action
             android:id="@+id/music_locations_settings"
             app:destination="@id/music_locations_dialog" />
     </fragment>
+
+    <fragment
+        android:id="@+id/discover_preferences_fragment"
+        android:name="com.reyisagod.rauxio.settings.categories.DiscoverPreferenceFragment"
+        android:label="discover_preferences_fragment" />
+
+    <fragment
+        android:id="@+id/download_preferences_fragment"
+        android:name="com.reyisagod.rauxio.settings.categories.DownloadPreferenceFragment"
+        android:label="download_preferences_fragment" />
 
     <fragment
         android:id="@+id/ui_preferences_fragment"

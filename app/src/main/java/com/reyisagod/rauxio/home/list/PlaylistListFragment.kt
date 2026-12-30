@@ -26,7 +26,9 @@ import android.view.ViewGroup
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.fragment.app.activityViewModels
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
+import androidx.recyclerview.widget.RecyclerView
 import com.reyisagod.rauxio.R
 import com.reyisagod.rauxio.databinding.FragmentHomeListBinding
 import com.reyisagod.rauxio.detail.DetailViewModel
@@ -68,9 +70,10 @@ class PlaylistListFragment :
     private val discoverModel: DiscoverViewModel by activityViewModels()
     private val savedAdapter =
         SavedPlaylistAdapter(
-            onOpen = { openDetail(it.uri, it.name, null, fromLibrary = true) },
+            scope = { viewLifecycleOwner.lifecycleScope },
+            onOpen = { openDetail(it.uri, it.name, it.coverUrl, fromLibrary = true) },
             onOptions = {
-                PlaylistOptions.show(this, discoverModel, SpotifyPlaylist(it.uri, it.name, null))
+                PlaylistOptions.show(this, discoverModel, SpotifyPlaylist(it.uri, it.name, it.imageUrl))
             })
 
     override fun onCreateBinding(inflater: LayoutInflater) =
@@ -81,7 +84,7 @@ class PlaylistListFragment :
 
         binding.homeRecycler.apply {
             id = R.id.home_playlist_recycler
-            adapter = ConcatAdapter(playlistAdapter, savedAdapter)
+            adapter = ConcatAdapter(playlistAdapter, savedAdapter).also { keepAtTop(this, it) }
             popupProvider = this@PlaylistListFragment
             listener = this@PlaylistListFragment
         }
@@ -113,6 +116,28 @@ class PlaylistListFragment :
             playbackModel.isPlaying,
             ::updatePlayback,
         )
+    }
+
+    /**
+     * Local playlists load after the saved ones, and RecyclerView would keep the first saved one in
+     * place, leaving the local ones above the screen. Stay at the top if the list is already there.
+     */
+    private fun keepAtTop(recycler: RecyclerView, adapter: RecyclerView.Adapter<*>) {
+        adapter.registerAdapterDataObserver(
+            object : RecyclerView.AdapterDataObserver() {
+                override fun onItemRangeInserted(positionStart: Int, itemCount: Int) =
+                    follow(positionStart)
+
+                override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) =
+                    follow(toPosition)
+
+                private fun follow(position: Int) {
+                    // The layout hasn't changed yet, so this is where the user was before.
+                    if (position == 0 && !recycler.canScrollVertically(-1)) {
+                        recycler.scrollToPosition(0)
+                    }
+                }
+            })
     }
 
     override fun onDestroyBinding(binding: FragmentHomeListBinding) {

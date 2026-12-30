@@ -68,7 +68,7 @@ class PlaylistOptionsDialogFragment : ViewBindingBottomSheetDialogFragment<Dialo
         val saved = model.saved.value.firstOrNull { it.uri == playlist.uri }
         binding.menuCover.bindArtwork(
             viewLifecycleOwner.lifecycleScope,
-            playlist.imageUrl ?: saved?.tracks?.firstOrNull()?.artUrl)
+            playlist.imageUrl ?: saved?.coverUrl)
         binding.menuType.setText(R.string.lbl_playlist)
         binding.menuName.text = playlist.name
         binding.menuInfo.text =

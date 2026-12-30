@@ -48,7 +48,12 @@ data class SavedPlaylist(
     val name: String,
     val tracks: List<SpotifyTrack>,
     val offline: Map<String, String> = emptyMap(),
+    val imageUrl: String? = null,
 ) {
+    /** The playlist's own cover, else the first track's for playlists saved without one. */
+    val coverUrl: String?
+        get() = imageUrl ?: tracks.firstNotNullOfOrNull { it.artUrl }
+
     val missing: Int
         get() = tracks.count { it.uri !in offline }
 }
@@ -75,7 +80,10 @@ constructor(
     }
 
     fun save(playlist: SpotifyPlaylist, tracks: List<SpotifyTrack>) {
-        val saved = SavedPlaylist(playlist.uri, playlist.name, tracks)
+        // Refreshes don't carry an image, so keep the one already stored.
+        val image =
+            playlist.imageUrl ?: _playlists.value.firstOrNull { it.uri == playlist.uri }?.imageUrl
+        val saved = SavedPlaylist(playlist.uri, playlist.name, tracks, imageUrl = image)
         _playlists.value = _playlists.value.filter { it.uri != saved.uri } + saved
         write()
         rematch()
@@ -138,7 +146,11 @@ constructor(
                         .put("art", track.artUrl))
             }
             json.put(
-                JSONObject().put("uri", playlist.uri).put("name", playlist.name).put("tracks", tracks))
+                JSONObject()
+                    .put("uri", playlist.uri)
+                    .put("name", playlist.name)
+                    .put("image", playlist.imageUrl)
+                    .put("tracks", tracks))
         }
         try {
             // Replace in one step so that an interrupted write cannot truncate the file.
@@ -170,7 +182,8 @@ constructor(
                             track.getLong("duration"),
                             track.optString("album").ifEmpty { null },
                             track.optString("art").ifEmpty { null })
-                    })
+                    },
+                    imageUrl = playlist.optString("image").ifEmpty { null })
             }
         } catch (e: IOException) {
             L.e("Could not read saved playlists: ${e.message}")

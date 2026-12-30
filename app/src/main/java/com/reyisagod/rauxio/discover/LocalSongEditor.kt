@@ -28,6 +28,7 @@ import com.reyisagod.rauxio.discover.spotify.SpotifyTrack
 import com.reyisagod.rauxio.music.MusicRepository
 import com.reyisagod.rauxio.musikr.Song
 import com.reyisagod.rauxio.util.ProgressNotifier
+import com.reyisagod.rauxio.util.showToast
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -64,9 +65,22 @@ constructor(
 
     /** Writes what the app shows for each song, plus what it can find online, into the file. */
     fun embedLibrary() {
-        if (libraryJob?.isActive == true) return
-        val task = notifier.Task(context.getString(R.string.set_store_in_files))
-        task.progress(context.getString(R.string.lng_metadata_running))
+        runOnLibrary(R.string.set_store_in_files, ::embed)
+    }
+
+    /** Replaces the cover in each file with one found online, where there is a confident match. */
+    fun refreshCovers() = runOnLibrary(R.string.set_refresh_covers, ::refreshCover)
+
+    /** Removes the cover from each file, keeping its audio and tags. */
+    fun removeCovers() = runOnLibrary(R.string.set_remove_covers, ::removeCover)
+
+    private fun runOnLibrary(title: Int, change: suspend (Song) -> Int) {
+        if (libraryJob?.isActive == true) {
+            context.showToast(R.string.lng_song_job_running)
+            return
+        }
+        val task = notifier.Task(context.getString(title))
+        task.progress(context.getString(R.string.lng_editing_song))
         libraryJob =
             scope.launch {
                 val songs = librarySongs()
@@ -75,7 +89,7 @@ constructor(
                 var failed = 0
                 songs.forEachIndexed { index, song ->
                     task.progress("$index / ${songs.size}", index, songs.size)
-                    when (mutex.withLock { withContext(Dispatchers.IO) { embed(song) } }) {
+                    when (mutex.withLock { withContext(Dispatchers.IO) { change(song) } }) {
                         R.string.lng_song_updated -> updated++
                         R.string.lng_nothing_missing -> skipped++
                         else -> failed++
@@ -85,6 +99,72 @@ constructor(
                     context.getString(R.string.fmt_metadata_done, updated, skipped, failed))
                 if (updated > 0) music.requestIndex(true)
             }
+    }
+
+    private suspend fun refreshCover(song: Song): Int =
+        rewrite(song) { before, after ->
+            var title = (song.name as? Name.Known)?.raw.orEmpty()
+            var artists = song.artists.mapNotNull { (it.name as? Name.Known)?.raw }
+            if (artists.isEmpty() && " - " in title) {
+                artists = listOf(title.substringBefore(" - "))
+                title = title.substringAfter(" - ")
+            }
+            val online = enricher.lookup(title, artists)
+            // A title match alone could put another artist's cover on the song.
+            val sameArtist =
+                online?.artists.orEmpty().any { found ->
+                    artists.any { found.contains(it, ignoreCase = true) }
+                }
+            val art = online?.artUrl?.takeIf { sameArtist }
+            val cover = art?.let { tagger.downloadCover(it, DownloadPrefs(context).coverSize) }
+            if (cover == null) {
+                R.string.lng_nothing_missing
+            } else {
+                try {
+                    if (tagger.write(before, after, before, null, cover)) null
+                    else R.string.err_edit_song
+                } finally {
+                    cover.delete()
+                }
+            }
+        }
+
+    private suspend fun removeCover(song: Song): Int =
+        rewrite(song) { before, after ->
+            when {
+                !tagger.read(before).hasCover -> R.string.lng_nothing_missing
+                tagger.write(before, after, before, null, null) -> null
+                else -> R.string.err_edit_song
+            }
+        }
+
+    /**
+     * Like [edit], but for one song of a library-wide job: no notification of its own, and a
+     * failure is reported in the result so that the other songs still run.
+     */
+    private suspend fun rewrite(song: Song, change: suspend (File, File) -> Int?): Int {
+        var original: File? = null
+        var output: File? = null
+        return try {
+            val extension = extension(song.uri)
+            if (extension !in SUPPORTED) return R.string.lng_nothing_missing
+            val before = tagger.temp(extension).also { original = it }
+            val after = tagger.temp(extension).also { output = it }
+            context.contentResolver.openInputStream(song.uri)?.use { input ->
+                before.outputStream().use { input.copyTo(it) }
+            } ?: throw IOException("Cannot read ${song.uri}")
+            // Without a codec FFmpeg could not read the file.
+            if (tagger.read(before).codec == null) return R.string.err_edit_song
+            change(before, after) ?: overwrite(song.uri, after, before)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            L.e("Could not change ${song.uri}: ${e.message}")
+            R.string.err_edit_song
+        } finally {
+            original?.delete()
+            output?.delete()
+        }
     }
 
     /** Fills in one file. Nothing already in it is changed. */

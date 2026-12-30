@@ -19,16 +19,19 @@ package com.reyisagod.rauxio.discover
 
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import com.reyisagod.rauxio.R
-import com.reyisagod.rauxio.databinding.ItemDiscoverBinding
+import com.reyisagod.rauxio.databinding.ItemParentBinding
+import kotlinx.coroutines.CoroutineScope
 
 /** The saved Spotify playlists, listed after the local ones. Long press opens options. */
 class SavedPlaylistAdapter(
+    private val scope: () -> CoroutineScope,
     private val onOpen: (SavedPlaylist) -> Unit,
     private val onOptions: (SavedPlaylist) -> Unit,
 ) : RecyclerView.Adapter<SavedPlaylistAdapter.Holder>() {
-    class Holder(val binding: ItemDiscoverBinding) : RecyclerView.ViewHolder(binding.root)
+    class Holder(val binding: ItemParentBinding) : RecyclerView.ViewHolder(binding.root)
 
     private var playlists = emptyList<SavedPlaylist>()
 
@@ -40,13 +43,16 @@ class SavedPlaylistAdapter(
     override fun getItemCount() = playlists.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-        Holder(ItemDiscoverBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+        Holder(ItemParentBinding.inflate(LayoutInflater.from(parent.context), parent, false))
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val playlist = playlists[position]
         val context = holder.binding.root.context
-        holder.binding.discoverTitle.text = playlist.name
-        holder.binding.discoverSubtitle.text =
+        holder.binding.parentImage.bindArtwork(scope(), playlist.coverUrl)
+        // Options are on long press, as before.
+        holder.binding.parentMenu.isVisible = false
+        holder.binding.parentName.text = playlist.name
+        holder.binding.parentInfo.text =
             if (playlist.missing == 0) context.getString(R.string.lbl_discover_all_offline)
             else context.getString(R.string.fmt_discover_missing, playlist.missing)
         holder.binding.root.setOnClickListener { onOpen(playlist) }

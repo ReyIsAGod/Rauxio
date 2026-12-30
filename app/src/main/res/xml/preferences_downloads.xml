@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto"
+    app:title="@string/set_downloads">
+
+    <PreferenceCategory app:title="@string/set_download_options">
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="@string/set_key_wifi_only"
+            app:summary="@string/set_wifi_only_desc"
+            app:title="@string/set_wifi_only" />
+
+        <ListPreference
+            app:defaultValue="mp3"
+            app:entries="@array/entries_download_format"
+            app:entryValues="@array/values_download_format"
+            app:key="@string/set_key_format"
+            app:title="@string/set_download_format"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:key="@string/set_key_write_tags"
+            app:summary="@string/set_write_tags_desc"
+            app:title="@string/set_write_tags" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:key="@string/set_key_covers"
+            app:summary="@string/set_covers_desc"
+            app:title="@string/set_covers" />
+
+        <ListPreference
+            app:defaultValue="0"
+            app:dependency="@string/set_key_covers"
+            app:entries="@array/entries_cover_quality"
+            app:entryValues="@array/values_cover_quality"
+            app:key="@string/set_key_cover_quality"
+            app:title="@string/set_cover_quality"
+            app:useSimpleSummaryProvider="true" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/set_song_files">
+
+        <Preference
+            app:key="@string/set_key_metadata"
+            app:summary="@string/set_metadata_desc"
+            app:title="@string/set_metadata" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="@string/set_key_store_in_files"
+            app:summary="@string/set_store_in_files_desc"
+            app:title="@string/set_store_in_files" />
+
+        <Preference
+            app:key="@string/set_key_refresh_covers"
+            app:summary="@string/set_refresh_covers_desc"
+            app:title="@string/set_refresh_covers" />
+
+        <Preference
+            app:key="@string/set_key_remove_covers"
+            app:summary="@string/set_remove_covers_desc"
+            app:title="@string/set_remove_covers" />
+
+    </PreferenceCategory>
+</PreferenceScreen>

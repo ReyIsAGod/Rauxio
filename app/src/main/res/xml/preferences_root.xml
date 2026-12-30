@@ -48,76 +48,16 @@
     <PreferenceCategory app:title="@string/set_online">
 
         <Preference
-            app:key="@string/set_key_spotify"
-            app:title="@string/set_spotify" />
-
-        <SwitchPreferenceCompat
-            app:defaultValue="false"
-            app:key="@string/set_key_playlist_sync"
-            app:summary="@string/set_playlist_sync_desc"
-            app:title="@string/set_playlist_sync" />
-
-        <SwitchPreferenceCompat
-            app:defaultValue="false"
-            app:key="@string/set_key_wifi_only"
-            app:summary="@string/set_wifi_only_desc"
-            app:title="@string/set_wifi_only" />
-
-        <SwitchPreferenceCompat
-            app:defaultValue="false"
-            app:key="@string/set_key_store_in_files"
-            app:summary="@string/set_store_in_files_desc"
-            app:title="@string/set_store_in_files" />
-
-        <ListPreference
-            app:defaultValue="mp3"
-            app:entries="@array/entries_download_format"
-            app:entryValues="@array/values_download_format"
-            app:key="@string/set_key_format"
-            app:title="@string/set_download_format"
-            app:useSimpleSummaryProvider="true" />
-
-        <SwitchPreferenceCompat
-            app:defaultValue="true"
-            app:key="@string/set_key_write_tags"
-            app:summary="@string/set_write_tags_desc"
-            app:title="@string/set_write_tags" />
-
-        <SwitchPreferenceCompat
-            app:defaultValue="true"
-            app:key="@string/set_key_covers"
-            app:summary="@string/set_covers_desc"
-            app:title="@string/set_covers" />
-
-        <ListPreference
-            app:defaultValue="0"
-            app:dependency="@string/set_key_covers"
-            app:entries="@array/entries_cover_quality"
-            app:entryValues="@array/values_cover_quality"
-            app:key="@string/set_key_cover_quality"
-            app:title="@string/set_cover_quality"
-            app:useSimpleSummaryProvider="true" />
-
-        <SwitchPreferenceCompat
-            app:defaultValue="false"
-            app:key="@string/set_key_newpipe_search"
-            app:summary="@string/set_newpipe_search_desc"
-            app:title="@string/set_newpipe_search" />
+            app:icon="@drawable/ic_search_24"
+            app:key="@string/set_key_discover"
+            app:summary="@string/set_discover_desc"
+            app:title="@string/set_discover" />
 
         <Preference
-            app:key="@string/set_key_metadata"
-            app:summary="@string/set_metadata_desc"
-            app:title="@string/set_metadata" />
-
-        <MultiSelectListPreference
-            app:key="@string/set_key_blocked_languages"
-            app:title="@string/set_blocked_languages"
-            app:summary="@string/set_blocked_desc" />
-
-        <MultiSelectListPreference
-            app:key="@string/set_key_blocked_countries"
-            app:title="@string/set_blocked_countries"
-            app:summary="@string/set_blocked_desc" />
+            app:icon="@drawable/ic_download_24"
+            app:key="@string/set_key_downloads"
+            app:summary="@string/set_downloads_desc"
+            app:title="@string/set_downloads" />
 
     </PreferenceCategory>
 

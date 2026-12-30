@@ -528,6 +528,20 @@
         <item quantity="other">%d seconds</item>
     </plurals>
     <string name="set_online">Online</string>
+    <string name="set_discover">Spotify and Discover</string>
+    <string name="set_discover_desc">Account, playlist sync, search and filters</string>
+    <string name="set_downloads">Downloads and metadata</string>
+    <string name="set_downloads_desc">Download format, tags and album covers</string>
+    <string name="set_search_filter">Search and filtering</string>
+    <string name="set_download_options">Downloads</string>
+    <string name="set_song_files">Song files</string>
+    <string name="set_refresh_covers">Refresh album covers</string>
+    <string name="set_refresh_covers_desc">Replace the covers in song files with ones found online</string>
+    <string name="set_remove_covers">Remove album covers</string>
+    <string name="set_remove_covers_desc">Delete the covers stored in song files</string>
+    <string name="lng_refresh_covers_confirm">Existing covers will be overwritten where a match is found. This cannot be undone.</string>
+    <string name="lng_remove_covers_confirm">The covers stored in your song files will be deleted. This cannot be undone.</string>
+    <string name="lng_song_job_running">Song files are already being updated</string>
     <string name="set_playlist_sync">Sync local and Spotify playlists</string>
     <string name="set_playlist_sync_desc">Songs added to a local playlist are also added to the Spotify playlist of the same name</string>
     <string name="set_wifi_only">Download only over Wi-Fi</string>
@@ -596,9 +610,9 @@
     <string name="lng_discover_downloading">Downloading…</string>
     <string name="lng_discover_downloaded">Downloaded MP3 to Music</string>
     <string name="lng_discover_downloaded_batch">Songs downloaded to Music</string>
-    <string name="fmt_downloads_progress">%1$d/%2$d songs downloaded</string>
-    <string name="fmt_downloads_failed">%1$d/%2$d songs downloaded · %3$d failed</string>
-    <string name="fmt_downloads_cancelled">%1$d/%2$d songs downloaded · cancelled</string>
+    <string name="fmt_downloads_progress">%1$d/%2$d downloaded</string>
+    <string name="fmt_downloads_failed">%1$d/%2$d downloaded · %3$d failed</string>
+    <string name="fmt_downloads_cancelled">%1$d/%2$d downloaded · cancelled</string>
     <string name="lng_download_cancelled">Download cancelled</string>
     <string name="lbl_downloads">Downloads</string>
     <string name="lbl_download_queued">Queued</string>

@@ -37,6 +37,10 @@
         <item>300</item>
     </string-array>
     <string name="set_key_spotify" translatable="false">auxio_spotify</string>
+    <string name="set_key_discover" translatable="false">auxio_discover_settings</string>
+    <string name="set_key_downloads" translatable="false">auxio_download_settings</string>
+    <string name="set_key_refresh_covers" translatable="false">auxio_refresh_covers</string>
+    <string name="set_key_remove_covers" translatable="false">auxio_remove_covers</string>
     <string name="set_key_metadata" translatable="false">auxio_add_metadata</string>
     <string name="set_key_music_dirs" translatable="false">auxio_music_dirs</string>
     <string name="set_key_excluded_dirs" translatable="false">auxio_excluded_dirs</string>
