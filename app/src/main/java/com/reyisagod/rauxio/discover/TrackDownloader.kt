@@ -83,8 +83,11 @@ constructor(
                 PreferenceManager.getDefaultSharedPreferences(context)
                     .getBoolean(context.getString(R.string.set_key_wifi_only), false)
             if (!wifiOnly) return false
+            // Missing permission or no active network must never crash a download.
             val manager = context.getSystemService(ConnectivityManager::class.java)
-            val network = manager.getNetworkCapabilities(manager.activeNetwork)
+            val network =
+                runCatching { manager.getNetworkCapabilities(manager.activeNetwork) }
+                    .getOrNull()
             return network?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true
         }
 
