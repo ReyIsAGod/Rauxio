@@ -17,6 +17,17 @@
 
 package com.reyisagod.rauxio.discover
 
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CoroutineScope
+import kotlin.coroutines.cancellation.CancellationException
+import java.util.concurrent.atomic.AtomicLong
+import java.io.RandomAccessFile
+import com.reyisagod.rauxio.discover.pipe.VideoMatches
 import com.reyisagod.rauxio.R
 import androidx.preference.PreferenceManager
 import android.net.NetworkCapabilities
@@ -26,8 +37,6 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
-import com.arthenica.ffmpegkit.FFmpegKit
-import com.arthenica.ffmpegkit.ReturnCode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -35,11 +44,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import com.reyisagod.rauxio.discover.pipe.Candidate
 import com.reyisagod.rauxio.discover.pipe.PipeAudioSource
@@ -66,6 +72,8 @@ constructor(
     private val source: PipeAudioSource,
     private val music: MusicRepository,
     private val enricher: MetadataEnricher,
+    private val tagger: AudioTagger,
+    private val matches: VideoMatches,
 ) {
     /** True when downloads are limited to Wi-Fi and the device is not on it. */
     val waitingForWifi: Boolean
@@ -105,6 +113,29 @@ constructor(
         withContext(Dispatchers.IO) {
             localSong(track)?.uri?.let { return@withContext it }
             if (waitingForWifi) return@withContext null
+            val format = DownloadPrefs(context).format
+            val source = fetchAudio(track, format.extension, onProgress) ?: return@withContext null
+            publish(track, source, format)
+        }
+
+    /**
+     * Downloads the audio of [track] as YouTube serves it, preferring the video it was last
+     * played from. [extension] is the format it will end up in. The caller deletes the file.
+     */
+    suspend fun fetchAudio(
+        track: SpotifyTrack,
+        extension: String,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    ): File? =
+        withContext(Dispatchers.IO) {
+            if (waitingForWifi) return@withContext null
+            val mime =
+                if (extension == "ogg" || extension == "opus") "audio/webm" else "audio/mp4"
+            val known = matches[track.uri]
+            if (known != null) {
+                attemptVideo(known, mime, onProgress)?.let { return@withContext it }
+                if (track.uri.startsWith("http")) return@withContext null
+            }
             val videos =
                 try {
                     source.candidates(track.title, track.artists, track.album, track.durationSecs)
@@ -116,21 +147,65 @@ constructor(
                     return@withContext null
                 }
             for (video in videos) {
-                currentCoroutineContext().ensureActive()
-                val url =
-                    try {
-                        source.downloadStreamUrl(video)
-                    } catch (e: IOException) {
-                        L.e("Download stream lookup failed: ${e.message}")
-                        null
-                    } catch (e: ExtractionException) {
-                        L.e("Download stream extraction failed: ${e.message}")
-                        null
-                    } ?: continue
-                downloadStream(track, url, onProgress)?.let { return@withContext it }
+                if (video == known) continue
+                val file = attemptVideo(video, mime, onProgress) ?: continue
+                matches[track.uri] = video
+                return@withContext file
             }
             null
         }
+
+    /** Tries one video several times, as extraction often fails only briefly. */
+    private suspend fun attemptVideo(
+        video: String,
+        mime: String,
+        onProgress: (Long, Long) -> Unit,
+    ): File? {
+        repeat(TRIES_PER_VIDEO) { tried ->
+            if (tried > 0) delay(RETRY_DELAY_MS * tried)
+            if (waitingForWifi) return null
+            fetchVideo(video, mime, onProgress)?.let { return it }
+        }
+        return null
+    }
+
+    private suspend fun fetchVideo(
+        video: String,
+        mime: String,
+        onProgress: (Long, Long) -> Unit,
+    ): File? {
+        var file: File? = null
+        return try {
+            val url = source.downloadStreamUrl(video, mime) ?: return null
+            val target = tagger.temp("tmp").also { file = it }
+            downloadTo(url, target, onProgress)
+            target
+        } catch (e: IOException) {
+            L.e("Download failed: ${e.message}")
+            file?.delete()
+            null
+        } catch (e: ExtractionException) {
+            L.e("Download extraction failed: ${e.message}")
+            file?.delete()
+            null
+        } catch (e: CancellationException) {
+            file?.delete()
+            throw e
+        } catch (e: RuntimeException) {
+            // The extractor can also fail unchecked when YouTube changes its responses.
+            L.e(e, "Download extraction crashed")
+            file?.delete()
+            null
+        }
+    }
+
+    /** The fullest tags available for [track]. NewPipe results lack an album and year. */
+    fun describe(track: SpotifyTrack): TrackMetadata {
+        val basic = enricher.metadataFor(track)
+        if (!track.uri.startsWith("http")) return basic
+        val found = enricher.lookup(track.title, track.artists) ?: return basic
+        return basic.copy(album = found.album, year = found.year, artUrl = found.artUrl ?: basic.artUrl)
+    }
 
     /**
      * Downloads [track], waits for the library index to pick it up, and returns the local
@@ -152,126 +227,153 @@ constructor(
     }
 
     /**
-     * Downloads [url] to a temp file, transcodes it to MP3, and publishes it to the Music
-     * folder via MediaStore. Every failure path returns null (never throws): some OEM
-     * MediaStore providers reject inserts (e.g. `audio/webm`), which must not crash the app.
+     * Converts and tags [source], then publishes it to the Music folder via MediaStore. Every
+     * failure returns null: some devices reject inserts, which must not crash the app.
      */
-    private suspend fun downloadStream(
-        track: SpotifyTrack,
-        url: String,
-        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
-    ): Uri? {
+    private fun publish(track: SpotifyTrack, source: File, format: DownloadFormat): Uri? {
         var uri: Uri? = null
-        val ext = sourceExtension(url)
-        val sourceFile = File(context.cacheDir, "discover_download.$ext")
-        val mp3File = File(context.cacheDir, "discover_download.mp3")
+        var cover: File? = null
+        val output = tagger.temp(format.extension)
         try {
-            downloadTo(url, sourceFile, onProgress)
-            currentCoroutineContext().ensureActive()
-            val metadata = enricher.metadataFor(track)
-            if (!transcodeToMp3(sourceFile, mp3File, metadata)) return null
-            // Cancelled while transcoding (a blocking native call): do not publish.
-            currentCoroutineContext().ensureActive()
-            // A cancel requested during the (uninterruptible) transcode stops publication.
-            currentCoroutineContext().ensureActive()
+            val prefs = DownloadPrefs(context)
+            val full = describe(track)
+            val metadata =
+                if (prefs.writeTags) full else full.copy(album = null, year = null)
+            cover =
+                full.artUrl
+                    ?.takeIf { prefs.writeCovers }
+                    ?.let { tagger.downloadCover(it, prefs.coverSize) }
+            // A cover that will not embed must not fail the whole download.
+            if (!tagger.write(source, output, null, metadata, cover) &&
+                !tagger.write(source, output, null, metadata, null)) {
+                return null
+            }
 
-            val displayName = uniqueDisplayName(fileName(track))
+            val displayName = uniqueDisplayName(fileName(track, format.extension))
             val values =
                 ContentValues().apply {
                     put(MediaStore.Audio.Media.DISPLAY_NAME, displayName)
-                    put(MediaStore.Audio.Media.MIME_TYPE, "audio/mpeg")
+                    put(MediaStore.Audio.Media.MIME_TYPE, format.mime)
                     put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC)
                     put(MediaStore.Audio.Media.IS_PENDING, 1)
                 }
             val collection =
                 MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-            uri =
+            val row =
                 context.contentResolver.insert(collection, values)
                     ?: return null.also { L.e("Could not create MediaStore row for $displayName") }
-            mp3File.inputStream().use { input ->
+            uri = row
+            output.inputStream().use { input ->
                 val out =
-                    context.contentResolver.openOutputStream(uri!!)
-                        ?: throw IOException("No output stream for $uri")
+                    context.contentResolver.openOutputStream(row)
+                        ?: throw IOException("No output stream for $row")
                 out.use { input.copyTo(it) }
             }
             val done = ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }
-            context.contentResolver.update(uri, done, null, null)
-            L.d("Downloaded ${track.uri} as MP3 to $uri")
-            return uri
-        } catch (e: CancellationException) {
-            throw e
+            context.contentResolver.update(row, done, null, null)
+            L.d("Downloaded ${track.uri} to $row")
+            return row
         } catch (e: Exception) {
             L.e("Download failed for ${track.title}: ${e.message}")
             uri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
             return null
         } finally {
-            sourceFile.delete()
-            mp3File.delete()
+            source.delete()
+            cover?.delete()
+            output.delete()
         }
     }
 
+    /** Fetches [url] in several ranges at once, as one long request is throttled. */
     private suspend fun downloadTo(
         url: String,
         dest: File,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
-    ) {
-        val connection = URL(url).openConnection() as HttpURLConnection
+    ) = coroutineScope<Unit> {
+        val downloaded = AtomicLong()
+        var total = -1L
+        val report = { read: Int ->
+            val sum = downloaded.addAndGet(read.toLong())
+            synchronized(downloaded) { onProgress(sum, total) }
+        }
+        val first = open(url, 0)
         try {
-            connection.connectTimeout = TIMEOUT_MS
-            connection.readTimeout = TIMEOUT_MS
-            connection.setRequestProperty("User-Agent", USER_AGENT)
-            if (connection.responseCode !in 200..299) {
-                throw IOException("HTTP ${connection.responseCode}")
-            }
-            val total = connection.contentLengthLong
-            var downloaded = 0L
-            dest.outputStream().use { out ->
-                connection.inputStream.use { input ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        // Wi-Fi can drop part way through a song.
-                        if (waitingForWifi) throw IOException("Wi-Fi lost")
-                        out.write(buffer, 0, read)
-                        downloaded += read
-                        onProgress(downloaded, total)
+            if (first.responseCode == HttpURLConnection.HTTP_PARTIAL) {
+                total =
+                    first.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
+                        ?: throw IOException("No length")
+                RandomAccessFile(dest, "rw").use { it.setLength(total) }
+                val limit = Semaphore(CONNECTIONS)
+                val rest =
+                    (CHUNK_BYTES until total step CHUNK_BYTES).map { start ->
+                        async(Dispatchers.IO) {
+                            limit.withPermit {
+                                val connection = open(url, start)
+                                try {
+                                    if (connection.responseCode != HttpURLConnection.HTTP_PARTIAL) {
+                                        throw IOException("HTTP ${connection.responseCode}")
+                                    }
+                                    copy(connection, dest, start, total, report)
+                                } finally {
+                                    connection.disconnect()
+                                }
+                            }
+                        }
                     }
-                }
+                copy(first, dest, 0, total, report)
+                rest.awaitAll()
+            } else {
+                // The server ignored the range, so this is the whole file.
+                if (first.responseCode !in 200..299) throw IOException("HTTP ${first.responseCode}")
+                total = first.contentLengthLong
+                copy(first, dest, 0, total, report)
             }
         } finally {
-            connection.disconnect()
+            first.disconnect()
         }
     }
 
-    /**
-     * Transcodes [source] to MP3 at [mp3], embedding [metadata] (title/artist/album/year and
-     * cover art when available). Falls back to a plain transcode without metadata if embedding
-     * fails, so a download never fails outright because of tagging.
-     */
-    private suspend fun transcodeToMp3(source: File, mp3: File, metadata: TrackMetadata): Boolean {
-        if (enricher.embed(source, mp3, metadata, reencode = true)) return true
-        L.w("Metadata embed failed, retrying plain MP3 transcode")
-        val command =
-            "-y -i '${source.absolutePath.escapeForFfmpeg()}' -vn -codec:a libmp3lame " +
-                "-b:a 192k -id3v2_version 3 '${mp3.absolutePath.escapeForFfmpeg()}'"
-        val session =
-            try {
-                FFmpegKit.execute(command)
-            } catch (e: Throwable) {
-                // e.g. UnsatisfiedLinkError if the native lib fails to load on this device.
-                L.e("MP3 transcode could not start: ${e.message}")
-                return false
+    private fun open(url: String, start: Long): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = TIMEOUT_MS
+            readTimeout = TIMEOUT_MS
+            setRequestProperty("User-Agent", USER_AGENT)
+            setRequestProperty("Range", "bytes=$start-${start + CHUNK_BYTES - 1}")
+        }
+
+    private fun CoroutineScope.copy(
+        connection: HttpURLConnection,
+        dest: File,
+        start: Long,
+        total: Long,
+        report: (Int) -> Unit,
+    ) {
+        var written = 0L
+        RandomAccessFile(dest, "rw").use { file ->
+            file.seek(start)
+            connection.inputStream.use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    ensureActive()
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    // Wi-Fi can drop part way through a song.
+                    if (waitingForWifi) throw IOException("Wi-Fi lost")
+                    file.write(buffer, 0, read)
+                    written += read
+                    report(read)
+                }
             }
-        if (!ReturnCode.isSuccess(session.returnCode)) {
-            L.e("MP3 transcode failed (${session.returnCode}): ${session.output}")
-            return false
         }
-        return mp3.length() > 0
+        // A short chunk would leave a silent gap in the song.
+        val expected =
+            if (connection.responseCode == HttpURLConnection.HTTP_PARTIAL) {
+                minOf(CHUNK_BYTES, total - start)
+            } else {
+                total
+            }
+        if (expected > 0 && written < expected) throw IOException("Incomplete download")
     }
-
-    private fun String.escapeForFfmpeg(): String = replace("'", "'\\''")
 
     private fun uniqueDisplayName(name: String): String {
         val stem = name.substringBeforeLast('.')
@@ -296,34 +398,10 @@ constructor(
         }
     }
 
-    private fun fileName(track: SpotifyTrack): String {
+    private fun fileName(track: SpotifyTrack, extension: String): String {
         val artist = track.artists.firstOrNull().orEmpty()
         val base = if (artist.isEmpty()) track.title else "$artist - ${track.title}"
-        return base.sanitizeFileName() + ".mp3"
-    }
-
-    /** Container extension of the source stream, only used to name the temp download file. */
-    private fun sourceExtension(url: String): String {
-        val query = url.substringAfter('?', "")
-        for (part in query.split('&')) {
-            if (part.startsWith("mime=")) {
-                val mime =
-                    java.net.URLDecoder.decode(part.substringAfter('='), "UTF-8")
-                        .substringBefore(';')
-                return when (mime) {
-                    "audio/webm" -> "webm"
-                    "audio/mpeg" -> "mp3"
-                    "audio/ogg" -> "ogg"
-                    "audio/mp4" -> "m4a"
-                    else -> "m4a"
-                }
-            }
-        }
-        val path = url.substringBefore('?')
-        return when (path.substringAfterLast('.', "").lowercase()) {
-            "webm", "mp3", "ogg", "m4a", "wav" -> path.substringAfterLast('.').lowercase()
-            else -> "m4a"
-        }
+        return base.sanitizeFileName() + ".$extension"
     }
 
     private fun String.sanitizeFileName(): String =
@@ -333,6 +411,11 @@ constructor(
         const val TIMEOUT_MS = 30_000
         const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
+        const val CHUNK_BYTES = 1024L * 1024
+        const val CONNECTIONS = 4
+        /** The first try and three retries. */
+        const val TRIES_PER_VIDEO = 4
+        const val RETRY_DELAY_MS = 500L
         const val INDEX_ATTEMPTS = 30
         const val INDEX_DELAY_MS = 1_000L
     }

@@ -253,6 +253,15 @@ class MainFragment :
             if (isPlaying) discoverModel.player.yieldToLocal()
         }
         collectImmediately(playbackModel.openPanel.flow, ::handlePanel)
+        collectImmediately(discoverModel.searchRequest) { query ->
+            if (query != null) {
+                playbackModel.openMain()
+                val navigation = requireBinding().exploreNavHost.findNavController()
+                if (navigation.currentDestination?.id != R.id.discover_search_fragment) {
+                    navigation.navigate(R.id.discover_search_fragment)
+                }
+            }
+        }
     }
 
     override fun onStart() {

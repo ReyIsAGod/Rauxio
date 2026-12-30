@@ -18,6 +18,8 @@
 package com.reyisagod.rauxio.discover
 
 
+import kotlinx.coroutines.delay
+import com.reyisagod.rauxio.discover.pipe.VideoMatches
 import com.reyisagod.rauxio.equalizer.EqualizerAudioProcessor
 import com.reyisagod.rauxio.equalizer.Equalizer
 import androidx.media3.exoplayer.audio.DefaultAudioSink
@@ -76,6 +78,7 @@ constructor(
     private val source: PipeAudioSource,
     private val saved: SavedPlaylists,
     private val equalizer: Equalizer,
+    private val matches: VideoMatches,
 ) : Player.Listener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val player by lazy {
@@ -106,6 +109,11 @@ constructor(
     private var loadJob: Job? = null
     private var alternatives = emptyList<String>()
     private var ordered = emptyList<SpotifyTrack>()
+    private var video: String? = null
+    private var searched = false
+    /** Tries spent on the first of [alternatives]. */
+    private var tries = 0
+    private var resumeMs = 0L
 
     private val _active = MutableStateFlow(false)
     /** Whether the player sheet belongs to Discover rather than to local playback. */
@@ -318,35 +326,59 @@ constructor(
         // Pausing while the stream is looked up clears this again.
         player.playWhenReady = true
         alternatives = emptyList()
+        video = null
+        searched = false
+        tries = 0
+        resumeMs = 0
         loadJob = scope.launch {
             val local = saved.localUri(track)
             if (local != null) {
                 start(track, local)
                 return@launch
             }
-            alternatives =
-                attempt {
-                    source.candidates(track.title, track.artists, track.album, track.durationSecs)
-                } ?: emptyList()
+            alternatives = listOfNotNull(matches[track.uri])
             playNextAlternative(track)
         }
     }
 
     /** Works down the candidates until one yields a stream. */
     private suspend fun playNextAlternative(track: SpotifyTrack) {
-        while (alternatives.isNotEmpty()) {
-            val video = alternatives.first()
+        var exhausted: String? = null
+        while (true) {
+            if (alternatives.isEmpty()) {
+                // Search only once there is no remembered video left to try.
+                if (searched || track.uri.startsWith("http")) break
+                searched = true
+                alternatives =
+                    attempt {
+                            source.candidates(
+                                track.title, track.artists, track.album, track.durationSecs)
+                        }
+                        .orEmpty()
+                        .filter { it != exhausted }
+                if (alternatives.isEmpty()) break
+            }
+            // The video stays first until it has used up its tries, so that a stream which is
+            // refused during playback is retried as well.
+            val next = alternatives.first()
+            while (tries < TRIES_PER_VIDEO) {
+                if (tries > 0) delay(RETRY_DELAY_MS * tries)
+                tries++
+                val url = attempt { source.streamUrl(next) } ?: continue
+                video = next
+                start(track, url)
+                return
+            }
+            exhausted = next
             alternatives = alternatives.drop(1)
-            val url = attempt { source.streamUrl(video) } ?: continue
-            start(track, url)
-            return
+            tries = 0
         }
         _state.value = stateFor(track, error = R.string.err_discover_stream)
     }
 
     private fun start(track: SpotifyTrack, url: String) {
         _state.value = stateFor(track)
-        player.setMediaItem(MediaItem.fromUri(url))
+        player.setMediaItem(MediaItem.fromUri(url), resumeMs)
         player.prepare()
     }
 
@@ -381,6 +413,9 @@ constructor(
 
     override fun onPlaybackStateChanged(playbackState: Int) {
         val track = state.value.track
+        if (playbackState == Player.STATE_READY && track != null) {
+            video?.let { matches[track.uri] = it }
+        }
         if (playbackState == Player.STATE_READY && track?.durationSecs == 0L) {
             // Recognition does not report a length, so take it from the stream.
             val seconds = player.duration.coerceAtLeast(0) / 1000
@@ -398,8 +433,16 @@ constructor(
     override fun onPlayerError(error: PlaybackException) {
         L.e("Discover playback failed: ${error.errorCodeName}")
         val track = _state.value.track ?: return
-        // A stream can be refused after it was resolved, so try the next candidate.
+        // A stream can be refused after it was resolved, so fetch it again and carry on from
+        // the same place.
+        resumeMs = player.currentPosition
         _state.value = stateFor(track, isLoading = true)
         loadJob = scope.launch { playNextAlternative(track) }
+    }
+
+    private companion object {
+        /** The first try and three retries. */
+        const val TRIES_PER_VIDEO = 4
+        const val RETRY_DELAY_MS = 500L
     }
 }

@@ -119,7 +119,12 @@ class DiscoverFragment : Fragment(R.layout.fragment_discover) {
             add(
                 DiscoverRow.Shelf(
                     content.playlists.map { playlist ->
-                        Card(playlist.name, "", playlist.imageUrl, { model.save(playlist) }) {
+                        Card(
+                            playlist.name,
+                            "",
+                            playlist.imageUrl,
+                            { PlaylistOptions.show(this@DiscoverFragment, model, playlist) },
+                        ) {
                             openDetail(playlist.uri, playlist.name, playlist.imageUrl)
                         }
                     }))
@@ -139,11 +144,14 @@ class DiscoverFragment : Fragment(R.layout.fragment_discover) {
             add(
                 DiscoverRow.Shelf(
                     section.items.map { item ->
-                        val save =
-                            if (item.uri.startsWith("spotify:playlist:")) {
-                                { model.save(item.asPlaylist()) }
+                        val options =
+                            if (isSavable(item.uri)) {
+                                {
+                                    PlaylistOptions.show(
+                                        this@DiscoverFragment, model, item.asPlaylist())
+                                }
                             } else null
-                        Card(item.title, item.subtitle, item.imageUrl, save) {
+                        Card(item.title, item.subtitle, item.imageUrl, options) {
                             openDetail(item.uri, item.title, item.imageUrl)
                         }
                     }))

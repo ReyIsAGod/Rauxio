@@ -23,10 +23,10 @@ import androidx.recyclerview.widget.RecyclerView
 import com.reyisagod.rauxio.R
 import com.reyisagod.rauxio.databinding.ItemDiscoverBinding
 
-/** The saved Spotify playlists, listed after the local ones. Long press removes. */
+/** The saved Spotify playlists, listed after the local ones. Long press opens options. */
 class SavedPlaylistAdapter(
     private val onOpen: (SavedPlaylist) -> Unit,
-    private val onRemove: (SavedPlaylist) -> Unit,
+    private val onOptions: (SavedPlaylist) -> Unit,
 ) : RecyclerView.Adapter<SavedPlaylistAdapter.Holder>() {
     class Holder(val binding: ItemDiscoverBinding) : RecyclerView.ViewHolder(binding.root)
 
@@ -51,7 +51,7 @@ class SavedPlaylistAdapter(
             else context.getString(R.string.fmt_discover_missing, playlist.missing)
         holder.binding.root.setOnClickListener { onOpen(playlist) }
         holder.binding.root.setOnLongClickListener {
-            onRemove(playlist)
+            onOptions(playlist)
             true
         }
     }

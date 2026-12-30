@@ -17,6 +17,7 @@
 
 package com.reyisagod.rauxio.discover.pipe
 
+import com.reyisagod.rauxio.discover.spotify.SpotifyTrack
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -146,16 +147,40 @@ class PipeAudioSource @Inject constructor() {
      * assembly and downloads truncated with a plain GET. Falls back to the best audio stream.
      * Used for downloads (later transcoded to MP3); playback keeps using [streamUrl].
      */
-    suspend fun downloadStreamUrl(videoUrl: String): String? =
+    suspend fun downloadStreamUrl(videoUrl: String, preferredMime: String): String? =
         withContext(Dispatchers.IO) {
             val info = StreamInfo.getInfo(service, videoUrl)
             val audio =
                 info.audioStreams.filter {
                     it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP
                 }
-            val mp4 =
-                audio.filter { it.itagItem?.mediaFormat?.mimeType == "audio/mp4" }
-            (mp4.ifEmpty { audio }).maxByOrNull { it.averageBitrate }?.content
+            // A stream already in the wanted format only needs copying, not re-encoding.
+            val preferred =
+                audio.filter { it.itagItem?.mediaFormat?.mimeType == preferredMime }
+            (preferred.ifEmpty { audio }).maxByOrNull { it.averageBitrate }?.content
+        }
+
+    /** Songs for a query, as an alternative to searching Spotify. */
+    suspend fun searchTracks(query: String): List<SpotifyTrack> =
+        withContext(Dispatchers.IO) {
+            val filter = YoutubeSearchQueryHandlerFactory.MUSIC_SONGS
+            val handler = service.searchQHFactory.fromQuery(query, listOf(filter), "")
+            SearchInfo.getInfo(service, handler)
+                .relatedItems
+                .filterIsInstance<StreamInfoItem>()
+                .map {
+                    SpotifyTrack(
+                        uri = it.url,
+                        title = it.name,
+                        artists = listOf(it.uploaderName.orEmpty().removeSuffix(" - Topic")),
+                        durationSecs = it.duration.coerceAtLeast(0),
+                        artUrl =
+                            it.thumbnails
+                                .maxByOrNull { image -> image.height }
+                                ?.url
+                                ?.replace(Regex("=w\\d+-h\\d+"), "=w640-h640"),
+                    )
+                }
         }
 
     private fun search(term: String, filter: String): List<Candidate> {

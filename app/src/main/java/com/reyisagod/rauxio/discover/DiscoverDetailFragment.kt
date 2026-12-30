@@ -81,7 +81,7 @@ class DiscoverDetailFragment : ViewBindingFragment<FragmentDetailBinding>() {
         binding.detailNormalToolbar.apply {
             setNavigationOnClickListener { findNavController().navigateUp() }
             menu.findItem(R.id.placeholder)?.isVisible = false
-            if (uri.startsWith("spotify:playlist:")) {
+            if (isSavable(uri)) {
                 menu.add(0, R.id.action_discover_save, 0, R.string.lbl_discover_save)
                     .setOnMenuItemClickListener {
                         model.save(SpotifyPlaylist(uri, title, image))
@@ -151,7 +151,7 @@ class DiscoverDetailFragment : ViewBindingFragment<FragmentDetailBinding>() {
             follow.isVisible = detail.followed != null
             download.isVisible =
                 detail.tracks.isNotEmpty() &&
-                    (uri.startsWith("spotify:playlist:") || uri.startsWith("spotify:album:"))
+<                    isSavable(uri)
             follow.setIcon(
                 if (detail.followed == true) R.drawable.ic_person_check_24
                 else R.drawable.ic_person_add_24)
@@ -219,7 +219,16 @@ class DiscoverDetailFragment : ViewBindingFragment<FragmentDetailBinding>() {
             add(
                 DiscoverRow.Shelf(
                     section.items.map { item ->
-                        Card(item.title, item.subtitle, item.imageUrl) {
+                        val options =
+                            if (isSavable(item.uri)) {
+                                {
+                                    PlaylistOptions.show(
+                                        this@DiscoverDetailFragment,
+                                        model,
+                                        SpotifyPlaylist(item.uri, item.title, item.imageUrl))
+                                }
+                            } else null
+                        Card(item.title, item.subtitle, item.imageUrl, options) {
                             openDetail(item.uri, item.title, item.imageUrl)
                         }
                     }))

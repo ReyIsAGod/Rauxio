@@ -1,5 +1,26 @@
 ## v4.1.5
 
+## Rauxio v2.1.5
+
+#### What's New
+- Sync additions to local playlists with Spotify
+- Choose the download format (MP3, M4A or Opus), cover quality and which tags are written
+- Download only over Wi-Fi
+- Search with NewPipe, and search online for the local song that is playing
+- Add metadata to a local song, or replace its audio, from the online player
+- Follow artists from either player
+- Save albums, mixes and Liked Songs to the Playlists tab, and download Liked Songs
+- Long press a playlist cover for its options
+
+#### What's Improved
+- Faster downloads
+- Downloads use the same video that was played
+- Equalizer has its own button in the online player
+
+#### What's Fixed
+- Blank space on the artist screen that followed the artist
+- Keyboard staying open after searching
+
 ## Rauxio v2.1
 
 #### What's New

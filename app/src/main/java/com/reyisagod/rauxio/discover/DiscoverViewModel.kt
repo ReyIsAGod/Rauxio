@@ -18,6 +18,8 @@
 package com.reyisagod.rauxio.discover
 
 
+import com.reyisagod.rauxio.musikr.Song
+import com.reyisagod.rauxio.discover.pipe.PipeAudioSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.reyisagod.rauxio.util.ProgressNotifier
 import android.content.Intent
@@ -79,6 +81,8 @@ constructor(
     private val music: MusicRepository,
     private val playlistSync: PlaylistSync,
     private val follower: ArtistFollower,
+<    private val editor: LocalSongEditor,
+    private val source: PipeAudioSource,
 ) : ViewModel() {
     val saved = library.playlists
     private val _message = MutableStateFlow<Int?>(null)
@@ -108,7 +112,7 @@ constructor(
         viewModelScope.launch { follower.changes.collect { refreshArtists() } }
     }
 
-    fun followArtist(name: String) = follower.follow(name)
+<    fun followArtist(name: String) = follower.follow(name)
 
     /** Picks up sign-in and sign-out that happened on other screens. */
     fun refresh() {
@@ -155,7 +159,7 @@ constructor(
         viewModelScope.launch {
             val result =
                 try {
-                    library.save(playlist, client.tracks(playlist.uri))
+                    library.save(playlist, client.contents(playlist))
                     R.string.lng_discover_saved
                 } catch (e: IOException) {
                     L.e("Could not save playlist: ${e.message}")
@@ -165,7 +169,21 @@ constructor(
         }
     }
 
-    fun remove(playlist: SavedPlaylist) = library.remove(playlist.uri)
+    fun removePlaylist(uri: String) = library.remove(uri)
+
+    /** The playlist whose options sheet is open. */
+    var menuPlaylist: SpotifyPlaylist? = null
+
+    /** Runs [action] with a playlist's tracks, using the saved copy when there is one. */
+    fun withTracks(playlist: SpotifyPlaylist, action: (List<SpotifyTrack>) -> Unit) {
+        viewModelScope.launch {
+            val tracks =
+                saved.value.firstOrNull { it.uri == playlist.uri }?.tracks
+                    ?: attemptAction { filter.tracks(client.contents(playlist)) }
+                    ?: return@launch
+            if (tracks.isNotEmpty()) action(tracks)
+        }
+    }
 
     /** The track whose options sheet is open. */
     var menuTrack: SpotifyTrack? = null
@@ -460,7 +478,9 @@ constructor(
 
     fun search(query: String) {
         searchJob?.cancel()
-        if (query.isBlank() || !client.isSignedIn) {
+        // Without a Spotify account NewPipe is the only thing that can search.
+        val newPipe = DownloadPrefs(appContext).searchWithNewPipe || !client.isSignedIn
+        if (query.isBlank()) {
             _results.value = emptyList()
             _artistResults.value = emptyList()
             return
@@ -469,12 +489,54 @@ constructor(
             // Wait for typing to pause rather than sending a request per letter.
             delay(400)
             lastQuery = query
+            if (newPipe) {
+                _artistResults.value = emptyList()
+                _results.value = searchNewPipe(query.trim())
+                return@launch
+            }
             _results.value =
                 attempt { filter.tracks(client.search(query.trim())) }.getOrNull()
             _artistResults.value =
                 attempt { filter.items(client.searchArtists(query.trim())) }
                     .getOrDefault(emptyList())
         }
+    }
+
+    private suspend fun searchNewPipe(query: String): List<SpotifyTrack>? =
+        try {
+            filter.tracks(source.searchTracks(query))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The extractor also fails unchecked when YouTube changes its responses.
+            L.e(e, "NewPipe search failed")
+            null
+        }
+
+    private val _searchRequest = MutableStateFlow<String?>(null)
+    /** A query that the search screen should be opened with. */
+    val searchRequest = _searchRequest.asStateFlow()
+
+    fun requestSearch(query: String) {
+        _searchRequest.value = query
+    }
+
+    fun consumeSearchRequest() {
+        _searchRequest.value = null
+    }
+
+    data class SongEdit(val song: Song, val track: SpotifyTrack, val replace: Boolean)
+
+    /** An edit waiting for the user to grant write access. */
+    var pendingEdit: SongEdit? = null
+
+    fun localSongs(): List<Song> = music.library?.songs?.toList().orEmpty()
+
+    fun runPendingEdit() {
+        val edit = pendingEdit ?: return
+        pendingEdit = null
+        if (edit.replace) editor.replaceAudio(edit.song, edit.track)
+        else editor.addMetadata(edit.song, edit.track)
     }
 
     private fun load(block: suspend () -> DiscoverContent) {

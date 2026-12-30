@@ -83,6 +83,14 @@ class DiscoverSearchFragment : ViewBindingFragment<FragmentSearchBinding>() {
         viewLifecycleOwner.lifecycleScope.launch {
             model.player.state.collect { adapter.setPlayingTrack(it.track?.uri) }
         }
+        collectImmediately(model.searchRequest) { query ->
+            if (query != null) {
+                binding.searchEditText.setText(query)
+                binding.searchEditText.clearFocus()
+                keyboard.hideSoftInputFromWindow(binding.root.windowToken, 0)
+                model.consumeSearchRequest()
+            }
+        }
         collectImmediately(model.results, model.artistResults) { results, artists ->
             val tracks = results.orEmpty()
             adapter.submit(

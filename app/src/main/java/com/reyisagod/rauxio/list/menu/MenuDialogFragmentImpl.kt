@@ -62,6 +62,7 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val args: SongMenuDialogFragmentArgs by navArgs()
     @Inject lateinit var artistFollower: ArtistFollower
+<    private val discoverModel: DiscoverViewModel by activityViewModels()
 
     override val parcel
         get() = args.parcel
@@ -112,6 +113,11 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
             R.id.action_album_details -> detailModel.showAlbum(menu.song.album)
             R.id.action_share -> requireContext().share(menu.song)
             R.id.action_detail -> detailModel.showSong(menu.song)
+<            R.id.action_search_online -> {
+                val title = menu.song.name.resolve(requireContext())
+                val artist = (menu.song.artists.firstOrNull()?.name as? Name.Known)?.raw.orEmpty()
+                discoverModel.requestSearch("$title $artist".trim())
+            }
             R.id.action_follow_artist ->
                 (menu.song.artists.firstOrNull()?.name as? Name.Known)?.let {
                     artistFollower.follow(it.raw)

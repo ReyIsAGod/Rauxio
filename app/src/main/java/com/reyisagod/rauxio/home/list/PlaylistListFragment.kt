@@ -18,6 +18,8 @@
  
 package com.reyisagod.rauxio.home.list
 
+import com.reyisagod.rauxio.discover.spotify.SpotifyPlaylist
+import com.reyisagod.rauxio.discover.PlaylistOptions
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.ViewGroup
@@ -67,7 +69,9 @@ class PlaylistListFragment :
     private val savedAdapter =
         SavedPlaylistAdapter(
             onOpen = { openDetail(it.uri, it.name, null, fromLibrary = true) },
-            onRemove = { discoverModel.remove(it) })
+            onOptions = {
+                PlaylistOptions.show(this, discoverModel, SpotifyPlaylist(it.uri, it.name, null))
+            })
 
     override fun onCreateBinding(inflater: LayoutInflater) =
         FragmentHomeListBinding.inflate(inflater)

@@ -31,4 +31,8 @@
         android:id="@+id/action_delete_device"
         android:icon="@drawable/ic_delete_24"
         android:title="@string/lbl_delete_device" />
+    <item
+        android:id="@+id/action_search_online"
+        android:icon="@drawable/ic_search_24"
+        android:title="@string/lbl_search_online" />
 </menu>

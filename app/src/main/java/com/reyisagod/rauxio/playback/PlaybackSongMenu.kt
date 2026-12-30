@@ -30,8 +30,11 @@ import javax.inject.Inject
 import com.reyisagod.rauxio.R
 import com.reyisagod.rauxio.databinding.DialogMenuBinding
 import com.reyisagod.rauxio.detail.DetailViewModel
+import com.reyisagod.rauxio.discover.ArtistFollower
+import com.reyisagod.rauxio.discover.DiscoverViewModel
 import com.reyisagod.rauxio.list.ClickableListListener
 import com.reyisagod.rauxio.list.adapter.UpdateInstructions
+import com.reyisagod.rauxio.list.menu.DeleteSongDialog
 import com.reyisagod.rauxio.list.menu.MenuItemAdapter
 import com.reyisagod.rauxio.music.MusicRepository
 import com.reyisagod.rauxio.music.MusicViewModel
@@ -41,6 +44,7 @@ import com.reyisagod.rauxio.ui.ViewBindingBottomSheetDialogFragment
 import com.reyisagod.rauxio.util.share
 import com.reyisagod.rauxio.util.showToast
 import com.reyisagod.rauxio.musikr.Song
+import com.reyisagod.rauxio.musikr.tag.Name
 
 /**
  * The local player's song options sheet. Shown directly (like the Discover player's
@@ -65,9 +69,11 @@ object PlaybackSongMenu {
 class PlaybackSongMenuDialogFragment : ViewBindingBottomSheetDialogFragment<DialogMenuBinding>() {
     private val detailModel: DetailViewModel by activityViewModels()
     private val musicModel: MusicViewModel by activityViewModels()
+    private val discoverModel: DiscoverViewModel by activityViewModels()
     private var adapter: MenuItemAdapter? = null
 
     @Inject lateinit var music: MusicRepository
+    @Inject lateinit var artistFollower: ArtistFollower
 
     override fun onCreateBinding(inflater: LayoutInflater) = DialogMenuBinding.inflate(inflater)
 
@@ -111,6 +117,18 @@ class PlaybackSongMenuDialogFragment : ViewBindingBottomSheetDialogFragment<Dial
             R.id.action_album_details -> detailModel.showAlbum(song.album)
             R.id.action_detail -> detailModel.showSong(song)
             R.id.action_share -> requireContext().share(song)
+            R.id.action_delete_device ->
+                DeleteSongDialog.newInstance(song.uri, song.name.resolve(requireContext()))
+                    .show(parentFragmentManager, "delete_song")
+            R.id.action_search_online -> {
+                val title = song.name.resolve(requireContext())
+                val artist = (song.artists.firstOrNull()?.name as? Name.Known)?.raw.orEmpty()
+                discoverModel.requestSearch("$title $artist".trim())
+            }
+            R.id.action_follow_artist ->
+                (song.artists.firstOrNull()?.name as? Name.Known)?.let {
+                    artistFollower.follow(it.raw)
+                }
         }
     }
 

@@ -75,6 +75,7 @@ constructor(
     @ApplicationContext private val context: Context,
     private val music: MusicRepository,
     private val notifier: ProgressNotifier,
+    private val tagger: AudioTagger,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
@@ -115,62 +116,6 @@ constructor(
             year = track.year,
             artUrl = track.artUrl,
         )
-
-    /**
-     * Rewrites [output] (an MP3 temp file should be given as [source] == [output] target
-     * semantics are avoided by using a separate [replacing] file) with [metadata] embedded.
-     * Downloads the cover from [TrackMetadata.artUrl] when present. Returns success.
-     *
-     * @param source the MP3 to tag.
-     * @param output where the tagged MP3 goes (must differ from [source]).
-     * @param reencode true when [source] is not MP3 yet (download transcode), false to
-     *   stream-copy the audio when merely adding tags to an existing MP3.
-     */
-    suspend fun embed(
-        source: File,
-        output: File,
-        metadata: TrackMetadata,
-        reencode: Boolean,
-    ): Boolean =
-        withContext(Dispatchers.IO) {
-            val cover = metadata.artUrl?.let { downloadCover(it) }
-            try {
-                val args = mutableListOf<String>()
-                args += "-y -i '${source.absolutePath.escape()}'"
-                if (cover != null) args += "-i '${cover.absolutePath.escape()}'"
-                if (cover != null) {
-                    args += "-map 0:a:0 -map 1:0 -c:v copy"
-                } else {
-                    args += "-vn"
-                }
-                if (reencode) {
-                    args += "-codec:a libmp3lame -b:a 192k"
-                } else {
-                    args += "-codec:a copy"
-                }
-                args += "-id3v2_version 3"
-                args += metadataArgs(metadata)
-                if (cover != null) {
-                    args += "-metadata:s:v title=\"Album cover\" -metadata:s:v comment=\"Cover (front)\""
-                }
-                args += "'${output.absolutePath.escape()}'"
-                val command = args.joinToString(" ")
-                val session =
-                    try {
-                        FFmpegKit.execute(command)
-                    } catch (e: Throwable) {
-                        L.e("Metadata embed could not start: ${e.message}")
-                        return@withContext false
-                    }
-                if (!ReturnCode.isSuccess(session.returnCode)) {
-                    L.e("Metadata embed failed (${session.returnCode}): ${session.output}")
-                    return@withContext false
-                }
-                output.length() > 0
-            } finally {
-                cover?.delete()
-            }
-        }
 
     /**
      * Enhances every MP3 in the public Music folder (the download/scan directory) that is
@@ -226,13 +171,14 @@ constructor(
             // Fill-only: fields that already exist stay null here so ffmpeg keeps the file's
             // own tags untouched; only missing fields are written. Existing metadata (and an
             // existing embedded cover) is never overwritten.
+            val prefs = DownloadPrefs(context)
             val metadata =
                 TrackMetadata(
                     title = if (tags.title == null) lookedUp.title else null,
                     artists = if (tags.artists == null) lookedUp.artists else emptyList(),
-                    album = if (tags.album.isNullOrBlank()) lookedUp.album else null,
-                    year = if (tags.year == null) lookedUp.year else null,
-                    artUrl = if (tags.hasCover) null else lookedUp.artUrl,
+                    album = lookedUp.album.takeIf { prefs.writeTags && tags.album.isNullOrBlank() },
+                    year = lookedUp.year.takeIf { prefs.writeTags && tags.year == null },
+                    artUrl = lookedUp.artUrl.takeIf { prefs.writeCovers && !tags.hasCover },
                 )
             val tagged = runBlockingEmbed(tempIn, tempOut, metadata)
             if (!tagged) return Outcome.FAILED
@@ -257,8 +203,8 @@ constructor(
     }
 
     private fun runBlockingEmbed(source: File, output: File, metadata: TrackMetadata): Boolean {
-        // enrichFile already runs on Dispatchers.IO; call the blocking core directly.
-        val cover = metadata.artUrl?.let { downloadCover(it) }
+        val cover =
+            metadata.artUrl?.let { tagger.downloadCover(it, DownloadPrefs(context).coverSize) }
         return try {
             val args = mutableListOf<String>()
             args += "-y -i '${source.absolutePath.escape()}'"
@@ -340,7 +286,7 @@ constructor(
      * Looks up album/year/cover (and canonical title/artist) via the iTunes Search API.
      * Prefers a result whose title matches and whose artist matches when an artist is known.
      */
-    private fun lookup(title: String, artists: List<String>): TrackMetadata? {
+    fun lookup(title: String, artists: List<String>): TrackMetadata? {
         val term = URLEncoder.encode("${artists.firstOrNull().orEmpty()} $title".trim(), "UTF-8")
         val body =
             try {
@@ -417,28 +363,6 @@ constructor(
     /** Files to ask write access for. Android limits how many one request can hold. */
     suspend fun writeTargets(): List<Uri> =
         withContext(Dispatchers.IO) { musicMp3s().take(MAX_REQUEST).map { it.first } }
-
-    private fun downloadCover(artUrl: String): File? {
-        val cover = File(context.cacheDir, "discover_cover.jpg")
-        return try {
-            val connection = URL(artUrl).openConnection() as HttpURLConnection
-            try {
-                connection.connectTimeout = TIMEOUT_MS
-                connection.readTimeout = TIMEOUT_MS
-                if (connection.responseCode !in 200..299) return null
-                cover.outputStream().use { out ->
-                    connection.inputStream.use { it.copyTo(out) }
-                }
-            } finally {
-                connection.disconnect()
-            }
-            if (cover.length() > 0) cover else null
-        } catch (e: Exception) {
-            L.e("Cover download failed: ${e.message}")
-            cover.delete()
-            null
-        }
-    }
 
     private fun metadataArgs(metadata: TrackMetadata): String {
         val args = mutableListOf<String>()

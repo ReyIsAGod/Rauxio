@@ -83,6 +83,10 @@ class TrackMenuDialogFragment : ViewBindingBottomSheetDialogFragment<DialogMenuB
             (0 until menu.size())
                 .map { menu.getItem(it) }
                 .filter { onSpotify || it.itemId !in spotifyOnly }
+<                .filter {
+                    inPlayer ||
+                        (it.itemId != R.id.action_add_metadata && it.itemId != R.id.action_replace)
+                }
                 // Following is offered from the player.
                 .filter { it.itemId != R.id.action_follow_artist || inPlayer }
                 // The player sheet sits outside the navigation graph that holds artist pages.
@@ -133,6 +137,10 @@ class TrackMenuDialogFragment : ViewBindingBottomSheetDialogFragment<DialogMenuB
                 }
             }
             R.id.action_like -> model.toggleLike(track)
+<            R.id.action_add_metadata ->
+                (parentFragment as? DiscoverPanelFragment)?.editLocal(track, replace = false)
+            R.id.action_replace ->
+                (parentFragment as? DiscoverPanelFragment)?.editLocal(track, replace = true)
             R.id.action_follow_artist -> track.artists.firstOrNull()?.let(model::followArtist)
             R.id.action_share -> {
                 val link = "https://open.spotify.com/track/" + track.uri.substringAfterLast(':')

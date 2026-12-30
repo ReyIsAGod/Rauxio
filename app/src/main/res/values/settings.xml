@@ -15,6 +15,26 @@
     <string name="set_key_observing" translatable="false">auxio_observing</string>
     <string name="set_key_playlist_sync" translatable="false">auxio_playlist_sync</string>
     <string name="set_key_wifi_only" translatable="false">auxio_download_wifi_only</string>
+    <string name="set_key_format" translatable="false">auxio_download_format</string>
+    <string name="set_key_write_tags" translatable="false">auxio_write_tags</string>
+    <string name="set_key_covers" translatable="false">auxio_download_covers</string>
+    <string name="set_key_cover_quality" translatable="false">auxio_cover_quality</string>
+    <string name="set_key_newpipe_search" translatable="false">auxio_newpipe_search</string>
+    <string-array name="entries_download_format" translatable="false">
+        <item>MP3</item>
+        <item>M4A (AAC)</item>
+        <item>Opus (.ogg)</item>
+    </string-array>
+    <string-array name="values_download_format" translatable="false">
+        <item>mp3</item>
+        <item>m4a</item>
+        <item>opus</item>
+    </string-array>
+    <string-array name="values_cover_quality" translatable="false">
+        <item>0</item>
+        <item>640</item>
+        <item>300</item>
+    </string-array>
     <string name="set_key_spotify" translatable="false">auxio_spotify</string>
     <string name="set_key_metadata" translatable="false">auxio_add_metadata</string>
     <string name="set_key_music_dirs" translatable="false">auxio_music_dirs</string>

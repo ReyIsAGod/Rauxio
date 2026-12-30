@@ -533,6 +533,31 @@
     <string name="set_wifi_only">Download only over Wi-Fi</string>
     <string name="set_wifi_only_desc">Do not download songs on mobile data</string>
     <string name="err_discover_wifi">Connect to Wi-Fi to download</string>
+    <string name="lbl_discover_remove">Remove from Playlists tab</string>
+    <string name="set_download_format">Download audio format</string>
+    <string name="set_write_tags">Write album and year to files</string>
+    <string name="set_write_tags_desc">Title and artist are always written</string>
+    <string name="set_covers">Download album covers</string>
+    <string name="set_covers_desc">Write the cover into the song file</string>
+    <string name="set_cover_quality">Cover quality</string>
+    <string-array name="entries_cover_quality">
+        <item>High (original)</item>
+        <item>Medium (640 px)</item>
+        <item>Low (300 px)</item>
+    </string-array>
+    <string name="set_newpipe_search">Search with NewPipe</string>
+    <string name="set_newpipe_search_desc">Discover search uses YouTube Music instead of Spotify</string>
+    <string name="lbl_search_online">Search online</string>
+    <string name="lbl_add_metadata">Add metadata to a song</string>
+    <string name="lbl_replace_song">Replace a song</string>
+    <string name="lbl_pick_song">Choose a song</string>
+    <string name="fmt_replace_confirm">Replace the audio of “%1$s” with “%2$s”? This cannot be undone.</string>
+    <string name="lng_editing_song">Updating song…</string>
+    <string name="lng_song_updated">Song updated</string>
+    <string name="lng_nothing_missing">The song has nothing missing</string>
+    <string name="err_edit_song">Could not update the song</string>
+    <string name="err_edit_access">No permission to change this file</string>
+    <string name="err_edit_format">This file format cannot be changed</string>
     <string name="lbl_follow_artist">Follow artist</string>
     <string name="fmt_following">Following %s</string>
     <string name="err_follow_artist">Could not follow artist</string>

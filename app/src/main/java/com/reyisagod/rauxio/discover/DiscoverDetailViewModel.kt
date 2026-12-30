@@ -78,7 +78,10 @@ constructor(private val client: SpotifyClient, private val library: SavedPlaylis
             if (client.isSignedIn) {
                 viewModelScope.launch {
                     try {
-                        val fresh = client.tracks(uri)
+                        val fresh =
+                            client.contents(
+                                SpotifyPlaylist(
+                                    uri, saved.name, saved.tracks.firstOrNull()?.artUrl))
                         library.save(SpotifyPlaylist(uri, saved.name, null), fresh)
                         val updated = library.playlists.value.firstOrNull { it.uri == uri }
                         if (loaded == uri && updated != null) {

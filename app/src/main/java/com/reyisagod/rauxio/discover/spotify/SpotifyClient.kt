@@ -120,12 +120,26 @@ class SpotifyClient @Inject constructor(private val store: SpotifyStore) {
         }
     }
 
+    /** The tracks of anything that can be saved as a playlist. */
+    suspend fun contents(playlist: SpotifyPlaylist): List<SpotifyTrack> =
+        if (playlist.uri.startsWith("spotify:album:")) {
+            albumTracks(playlist.uri).map {
+                it.copy(
+                    album = it.album ?: playlist.name, artUrl = it.artUrl ?: playlist.imageUrl)
+            }
+        } else {
+            tracks(playlist.uri)
+        }
+
     suspend fun isLiked(uri: String): Boolean = io {
+        // NewPipe results are not on Spotify.
+        if (!uri.startsWith("spotify:")) return@io false
         val variables = JSONObject().put("uris", JSONArray().put(uri))
         SpotifyParser.isLiked(query("isCurated", IS_LIKED_HASH, variables))
     }
 
     suspend fun setLiked(uri: String, liked: Boolean) = io {
+        if (!uri.startsWith("spotify:")) return@io
         val uris = JSONArray().put(uri)
         val response =
             if (liked) {

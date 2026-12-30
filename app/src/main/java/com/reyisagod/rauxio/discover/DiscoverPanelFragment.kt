@@ -17,6 +17,12 @@
 
 package com.reyisagod.rauxio.discover
 
+import com.reyisagod.rauxio.music.resolve
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.IntentSenderRequest
+import android.provider.MediaStore
+import android.os.Build
+import android.app.Activity
 import com.reyisagod.rauxio.equalizer.EqualizerDialog
 import com.reyisagod.rauxio.util.GoldGradient
 import android.content.res.ColorStateList
@@ -58,6 +64,43 @@ class DiscoverPanelFragment :
     private var plainHeartTint: ColorStateList? = null
     private val GOLD = 0xFFD4AF37.toInt()
 
+    private val writeAccess =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+            if (it.resultCode == Activity.RESULT_OK) model.runPendingEdit()
+            else model.pendingEdit = null
+        }
+
+    /** Asks which local song to change with [track], then changes it. */
+    fun editLocal(track: SpotifyTrack, replace: Boolean) {
+        pickSong(requireContext(), model.localSongs(), track.title) { song ->
+            val edit = DiscoverViewModel.SongEdit(song, track, replace)
+            if (!replace) {
+                requestAccess(edit)
+                return@pickSong
+            }
+            val name = song.name.resolve(requireContext())
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.lbl_replace_song)
+                .setMessage(getString(R.string.fmt_replace_confirm, name, track.title))
+                .setPositiveButton(R.string.lbl_ok) { _, _ -> requestAccess(edit) }
+                .setNegativeButton(R.string.lbl_cancel, null)
+                .show()
+        }
+    }
+
+    private fun requestAccess(edit: DiscoverViewModel.SongEdit) {
+        model.pendingEdit = edit
+        val uri = edit.song.uri
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && uri.authority == MediaStore.AUTHORITY) {
+            val request =
+                MediaStore.createWriteRequest(requireContext().contentResolver, listOf(uri))
+            writeAccess.launch(IntentSenderRequest.Builder(request.intentSender).build())
+        } else {
+            // Songs from a chosen folder already carry write access.
+            model.runPendingEdit()
+        }
+    }
+
     override fun onCreateBinding(inflater: LayoutInflater) =
         FragmentPlaybackPanelBinding.inflate(inflater)
 
@@ -94,7 +137,7 @@ class DiscoverPanelFragment :
                         true
                     }
             }
-            menu.add(0, R.id.action_open_equalizer, 0, R.string.lbl_equalizer)
+<            menu.add(0, R.id.action_open_equalizer, 0, R.string.lbl_equalizer)
                 .setIcon(R.drawable.ic_config_24)
                 .setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
                 .setOnMenuItemClickListener {
