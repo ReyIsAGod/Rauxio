@@ -18,6 +18,22 @@
  
 package com.reyisagod.rauxio.settings
 
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.reyisagod.rauxio.discover.LocalSongEditor
+import com.reyisagod.rauxio.discover.VersionChecker
+import com.reyisagod.rauxio.discover.spotify.SpotifyTrack
+import com.reyisagod.rauxio.musikr.Song
+import com.reyisagod.rauxio.playback.state.PlaybackCommand
+import com.reyisagod.rauxio.playback.state.PlaybackStateManager
+import com.reyisagod.rauxio.playback.state.ShuffleMode
+import javax.inject.Inject
 import android.os.Bundle
 import androidx.fragment.app.activityViewModels
 import androidx.navigation.fragment.findNavController
@@ -48,6 +64,16 @@ class RootPreferenceFragment : BasePreferenceFragment(R.xml.preferences_root) {
         exitTransition = MaterialFadeThrough()
         reenterTransition = MaterialSharedAxis(MaterialSharedAxis.X, false)
     }
+
+    @Inject lateinit var versions: VersionChecker
+    @Inject lateinit var editor: LocalSongEditor
+    @Inject lateinit var playback: PlaybackStateManager
+    @Inject lateinit var commands: PlaybackCommand.Factory
+    private var pending: VersionChecker.Mismatch? = null
+    private val writeAccess =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+            if (it.resultCode == Activity.RESULT_OK) replace() else pending = null
+        }
 
     override fun onOpenDialogPreference(preference: WrappedDialogPreference) {
         when (preference.key) {
@@ -87,11 +113,91 @@ class RootPreferenceFragment : BasePreferenceFragment(R.xml.preferences_root) {
             getString(R.string.set_key_downloads) ->
                 findNavController()
                     .navigateSafe(RootPreferenceFragmentDirections.downloadPreferences())
+            getString(R.string.set_key_check_versions) -> versionMenu()
             getString(R.string.set_key_reindex) -> musicModel.refresh()
             getString(R.string.set_key_rescan) -> musicModel.rescan()
             else -> return super.onPreferenceTreeClick(preference)
         }
 
         return true
+    }
+
+    private fun choose(title: String, items: List<Pair<String, () -> Unit>>) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(title)
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
+            .setNegativeButton(R.string.lbl_cancel, null)
+            .show()
+    }
+
+    private fun versionMenu() {
+        val results = versions.results()
+        val run: Pair<String, () -> Unit> =
+            if (versions.isRunning) "Stop checking" to { versions.stop() }
+            else "Start or resume check" to { versions.start() }
+        choose(
+            "Song versions",
+            listOf(
+                run,
+                "Review ${results.size} mismatches" to { reviewVersions() },
+                "Start over" to
+                    {
+                        versions.stop()
+                        versions.reset()
+                    }))
+    }
+
+    private fun reviewVersions() {
+        val items =
+            versions.results().mapNotNull { mismatch ->
+                val song = versions.song(mismatch) ?: return@mapNotNull null
+                val name = song.name.resolve(requireContext())
+                name to { compare(song, mismatch) }
+            }
+        choose("Mismatches", items)
+    }
+
+    private fun compare(song: Song, mismatch: VersionChecker.Mismatch) {
+        fun time(secs: Long) = "%d:%02d".format(secs / 60, secs % 60)
+        choose(
+            "Yours ${time(song.durationMs / 1000)}, online ${time(mismatch.durationSecs)}",
+            listOf(
+                "Play mine" to
+                    {
+                        commands.songs(listOf(song), ShuffleMode.OFF)?.let { playback.play(it) }
+                        compare(song, mismatch)
+                    },
+                "Open online: ${mismatch.title}" to
+                    {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(mismatch.url)))
+                    },
+                "Keep mine" to
+                    {
+                        versions.dismiss(mismatch)
+                        reviewVersions()
+                    },
+                "Replace mine with online" to { requestReplace(song, mismatch) }))
+    }
+
+    private fun requestReplace(song: Song, mismatch: VersionChecker.Mismatch) {
+        pending = mismatch
+        val uri = song.uri
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && uri.authority == MediaStore.AUTHORITY) {
+            val request =
+                MediaStore.createWriteRequest(requireContext().contentResolver, listOf(uri))
+            writeAccess.launch(IntentSenderRequest.Builder(request.intentSender).build())
+        } else {
+            replace()
+        }
+    }
+
+    private fun replace() {
+        val mismatch = pending ?: return
+        pending = null
+        val song = versions.song(mismatch) ?: return
+        val track =
+            SpotifyTrack(mismatch.url, mismatch.title, emptyList(), mismatch.durationSecs)
+        editor.replaceAudio(song, track)
+        // It stays listed until "Keep mine", in case the download fails.
     }
 }

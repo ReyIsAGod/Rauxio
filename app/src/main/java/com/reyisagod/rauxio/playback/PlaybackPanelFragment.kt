@@ -18,6 +18,7 @@
  
 package com.reyisagod.rauxio.playback
 
+import com.reyisagod.rauxio.playback.connect.ConnectDialog
 import com.reyisagod.rauxio.equalizer.EqualizerDialog
 import com.reyisagod.rauxio.util.setGoldTitle
 import android.annotation.SuppressLint
@@ -217,6 +218,11 @@ class PlaybackPanelFragment :
     }
 
     override fun onMenuItemClick(item: MenuItem): Boolean {
+        if (item.itemId == R.id.action_connect) {
+            ConnectDialog().show(parentFragmentManager, "connect")
+            return true
+        }
+
         if (item.itemId == R.id.action_open_equalizer) {
             EqualizerDialog().show(childFragmentManager, "equalizer")
             return true

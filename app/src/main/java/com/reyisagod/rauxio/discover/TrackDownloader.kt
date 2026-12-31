@@ -144,7 +144,8 @@ constructor(
             if (waitingForWifi) return@withContext null
             val mime =
                 if (extension == "ogg" || extension == "opus") "audio/webm" else "audio/mp4"
-            val known = matches[track.uri]
+            // A URL names the exact video wanted, so never search for another.
+            val known = matches[track.uri] ?: track.uri.takeIf { it.startsWith("http") }
             if (known != null) {
                 attemptVideo(known, mime, onProgress)?.let { return@withContext it }
                 if (track.uri.startsWith("http")) return@withContext null

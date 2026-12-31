@@ -287,23 +287,36 @@ constructor(
         }
     }
 
-    /** Swaps in Spotify's entry for a song when signed in, so that it can be liked and added. */
+    /**
+     * Swaps in Spotify's entry for a song when signed in, so that it can be liked and added. The
+     * exact recording is looked up by its ISRC code first, as a name search can pick another
+     * version of the song.
+     */
     private suspend fun enrich(matches: List<Match>): List<Match> {
         if (!client.isSignedIn) return matches
         return matches.map { match ->
             val track = match.track
+            val exact = match.isrc?.let { pick(track, spotifySearch("isrc:$it")) }
             val found =
-                try {
-                    client.search("${track.title} ${track.artists.joinToString(" ")}")
-                } catch (e: IOException) {
-                    L.e("Spotify lookup failed: ${e.message}")
-                    emptyList()
-                }
-            val candidates =
-                found.map { Candidate(it.uri, it.title, it.artists.joinToString(" "), it.durationSecs) }
-            val best = TrackMatcher.best(track.title, track.artists, 0, candidates)
-            match.copy(track = found.firstOrNull { it.uri == best?.url } ?: track)
+                exact ?: pick(track, spotifySearch("${track.title} ${track.artists.joinToString(" ")}"))
+            match.copy(track = found ?: track)
         }
+    }
+
+    private suspend fun spotifySearch(term: String): List<SpotifyTrack> =
+        try {
+            client.search(term)
+        } catch (e: IOException) {
+            L.e("Spotify lookup failed: ${e.message}")
+            emptyList()
+        }
+
+    /** The entry of [found] that is [track], or null if none convincingly is. */
+    private fun pick(track: SpotifyTrack, found: List<SpotifyTrack>): SpotifyTrack? {
+        val candidates =
+            found.map { Candidate(it.uri, it.title, it.artists.joinToString(" "), it.durationSecs) }
+        val best = TrackMatcher.best(track.title, track.artists, 0, candidates)
+        return found.firstOrNull { it.uri == best?.url }
     }
 
     private val _matches = MutableStateFlow<List<Match>>(emptyList())
@@ -495,7 +508,9 @@ constructor(
                 return@launch
             }
             _results.value =
-                attempt { filter.tracks(client.search(query.trim())) }.getOrNull()
+                attempt { filter.tracks(client.search(query.trim())) }
+                    .getOrNull()
+                    ?.let { SearchRanker.rank(query, it) }
             _artistResults.value =
                 attempt { filter.items(client.searchArtists(query.trim())) }
                     .getOrDefault(emptyList())
@@ -504,7 +519,7 @@ constructor(
 
     private suspend fun searchNewPipe(query: String): List<SpotifyTrack>? =
         try {
-            filter.tracks(source.searchTracks(query))
+            SearchRanker.rank(query, filter.tracks(source.searchTracks(query)))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

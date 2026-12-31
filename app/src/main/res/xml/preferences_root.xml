@@ -43,6 +43,11 @@
             app:summary="@string/set_rescan_desc"
             app:title="@string/set_rescan" />
 
+        <Preference
+            app:key="@string/set_key_check_versions"
+            app:summary="@string/set_check_versions_desc"
+            app:title="@string/set_check_versions" />
+
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/set_online">

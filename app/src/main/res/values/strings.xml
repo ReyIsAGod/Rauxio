@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="set_key_check_versions" translatable="false">auxio_check_versions</string>
+    <string name="set_check_versions">Check song versions</string>
+    <string name="set_check_versions_desc">Find songs that differ from the online version</string>
     <!-- Info namespace | App labels -->
     <eat-comment />
 
@@ -624,7 +627,7 @@
     <string name="lng_recognize_listening">Hold your phone near the music. This takes up to 30 seconds.</string>
     <string name="lbl_recognize_results">Recognition matches</string>
     <string name="fmt_recognize_match">%1$s · heard in %2$d of %3$d samples</string>
-    <string name="lng_recognize_none">No match found</string>
+    <string name="lng_recognize_none">No match found. Move closer to the music and try again</string>
     <string name="err_recognize">Recognition failed. Check your connection and try again</string>
     <string name="err_recognize_permission">Microphone permission is needed to recognize songs</string>
     <string name="lbl_discover_save">Add to Playlists tab</string>
@@ -670,4 +673,5 @@
     <string name="lng_deleted">Song deleted</string>
     <string name="err_delete">Could not delete the song</string>
     <string name="lng_eq_setting">Sliders, presets and IEM target matching</string>
+    <string name="lbl_connect">Connect to a device</string>
 </resources>

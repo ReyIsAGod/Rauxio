@@ -21,12 +21,20 @@ package com.reyisagod.rauxio.discover.recognize
 import org.json.JSONObject
 import com.reyisagod.rauxio.discover.spotify.SpotifyTrack
 
-/** A recognized song, and how many of the audio samples identified it. */
-data class Match(val track: SpotifyTrack, val heard: Int, val samples: Int)
+/** A recognized song, how many audio samples were sent, and its ISRC code when Shazam gave one. */
+data class Match(
+    val track: SpotifyTrack,
+    val heard: Int,
+    val samples: Int,
+    val isrc: String? = null,
+)
+
+/** A song named by one response, with the ISRC code that identifies the exact recording. */
+data class Hit(val track: SpotifyTrack, val isrc: String?)
 
 object ShazamParser {
     /** The song in a response, or null if the sample was not recognized. */
-    fun track(body: String): SpotifyTrack? {
+    fun hit(body: String): Hit? {
         val track = JSONObject(body).optJSONObject("track") ?: return null
         val sections = track.optJSONArray("sections")
         var album: String? = null
@@ -37,23 +45,16 @@ object ShazamParser {
                 if (entry.optString("title") == "Album") album = entry.optString("text")
             }
         }
-        return SpotifyTrack(
-            uri = "shazam:${track.optString("key")}",
-            title = track.getString("title"),
-            artists = listOf(track.optString("subtitle")),
-            // Not reported, which the stream matcher treats as unknown.
-            durationSecs = 0,
-            album = album,
-            artUrl = track.optJSONObject("images")?.optString("coverart")?.ifEmpty { null },
-        )
+        val song =
+            SpotifyTrack(
+                uri = "shazam:${track.optString("key")}",
+                title = track.getString("title"),
+                artists = listOf(track.optString("subtitle")),
+                // Not reported, which the stream matcher treats as unknown.
+                durationSecs = 0,
+                album = album,
+                artUrl = track.optJSONObject("images")?.optString("coverart")?.ifEmpty { null },
+            )
+        return Hit(song, track.optString("isrc").trim().ifEmpty { null })
     }
-
-    /** Ranks the songs by how many samples named them. */
-    fun rank(results: List<SpotifyTrack?>): List<Match> =
-        results
-            .filterNotNull()
-            .groupBy { it.uri }
-            .values
-            .map { Match(it.first(), it.size, results.size) }
-            .sortedByDescending { it.heard }
 }
