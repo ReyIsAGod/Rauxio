@@ -120,7 +120,7 @@ class DiscoverSearchFragment : ViewBindingFragment<FragmentSearchBinding>() {
                             },
                         ) {
                             keyboard.hideSoftInputFromWindow(binding.root.windowToken, 0)
-                            model.player.play(tracks, i)
+                            model.player.play(tracks, i, streamOnly = true)
                         }
                     }
                 })

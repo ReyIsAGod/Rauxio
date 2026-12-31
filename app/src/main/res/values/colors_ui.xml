@@ -809,4 +809,6 @@
     <color name="gold_surfaceContainer">#141414</color>
     <color name="gold_surfaceContainerHigh">#1E1E1E</color>
     <color name="gold_surfaceContainerHighest">#262626</color>
+    <!-- Active shuffle/repeat accent: outline and icon only -->
+    <color name="toggle_active_gold">#FFC83D</color>
 </resources>

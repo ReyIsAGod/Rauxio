@@ -399,6 +399,9 @@ class ExoPlaybackStateHolder(
     ) {
         var sendNewPlaybackEvent = false
         var shouldSeek = false
+        // A library reload (e.g. after deleting a song) re-applies the queue while music may be
+        // playing. Remember that so the rebuild does not pause playback.
+        val wasPlaying = player.playWhenReady
         if (this.parent != parent) {
             this.parent = parent
             sendNewPlaybackEvent = true
@@ -413,7 +416,7 @@ class ExoPlaybackStateHolder(
             }
             player.seekTo(rawQueue.heapIndex, C.TIME_UNSET)
             player.prepare()
-            player.pause()
+            player.playWhenReady = wasPlaying
             sendNewPlaybackEvent = true
             shouldSeek = true
         }

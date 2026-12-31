@@ -474,9 +474,16 @@
     <style name="Widget.Auxio.Button.Playback.Toggle" parent="Widget.Material3Expressive.Button.IconButton.Outlined">
         <item name="android:checkable">true</item>
         <item name="toggleCheckedStateOnClick">false</item>
-        <item name="iconTint">@color/sel_checkable_icon</item>
-        <item name="strokeColor">@color/sel_checkable_outline</item>
+        <item name="iconTint">@color/sel_toggle_active_icon</item>
+        <item name="strokeColor">@color/sel_toggle_active_outline</item>
         <item name="backgroundTint">?attr/colorSurfaceContainerLow</item>
+        <item name="materialThemeOverlay">@style/ThemeOverlay.Auxio.Button.ToggleNoFill</item>
+    </style>
+    <!-- Checked state keeps the normal surface fill; only outline and icon change. -->
+    <style name="ThemeOverlay.Auxio.Button.ToggleNoFill" parent="">
+        <item name="colorContainer">?attr/colorSurfaceContainerLow</item>
+        <item name="colorContainerChecked">?attr/colorSurfaceContainerLow</item>
+        <item name="colorContainerUnchecked">?attr/colorSurfaceContainerLow</item>
     </style>
 
     <style name="Widget.Auxio.Button.Playback.Skip" parent="Widget.Material3Expressive.Button.IconButton.Tonal" />

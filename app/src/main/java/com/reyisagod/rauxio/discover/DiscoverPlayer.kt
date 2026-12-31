@@ -105,6 +105,8 @@ constructor(
         }
     }
     private var queue = emptyList<SpotifyTrack>()
+    /** Tracks that must be streamed even if the library holds a similarly named file. */
+    private var streamOnlyUris: Set<String> = emptySet()
     private var index = 0
     private var loadJob: Job? = null
     private var alternatives = emptyList<String>()
@@ -232,7 +234,12 @@ constructor(
     val positionMs: Long
         get() = if (state.value.track == null) 0 else player.currentPosition
 
-    fun play(tracks: List<SpotifyTrack>, start: Int) {
+    /**
+     * Plays [tracks] from [start]. With [streamOnly], a local file is not substituted for a track
+     * just because its name matches, as for results of an online search.
+     */
+    fun play(tracks: List<SpotifyTrack>, start: Int, streamOnly: Boolean = false) {
+        streamOnlyUris = if (streamOnly) tracks.mapTo(HashSet()) { it.uri } else emptySet()
         ordered = tracks
         queue = tracks
         _state.value = _state.value.copy(shuffled = false)
@@ -291,7 +298,7 @@ constructor(
         tries = 0
         resumeMs = 0
         loadJob = scope.launch {
-            val local = saved.localUri(track)
+            val local = if (track.uri in streamOnlyUris) null else saved.localUri(track)
             if (local != null) {
                 start(track, local)
                 return@launch
