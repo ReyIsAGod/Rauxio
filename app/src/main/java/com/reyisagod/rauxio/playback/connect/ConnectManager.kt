@@ -8,6 +8,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import com.reyisagod.rauxio.music.MusicRepository
+import com.reyisagod.rauxio.music.resolve
 import com.reyisagod.rauxio.musikr.Music
 import com.reyisagod.rauxio.playback.state.PlaybackCommand
 import com.reyisagod.rauxio.playback.state.PlaybackStateManager
