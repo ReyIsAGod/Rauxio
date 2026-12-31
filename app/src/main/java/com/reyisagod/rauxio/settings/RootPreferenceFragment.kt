@@ -20,13 +20,13 @@ package com.reyisagod.rauxio.settings
 
 import android.app.Activity
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.reyisagod.rauxio.discover.LocalSongEditor
+import com.reyisagod.rauxio.discover.DiscoverPlayer
 import com.reyisagod.rauxio.discover.VersionChecker
 import com.reyisagod.rauxio.discover.spotify.SpotifyTrack
 import com.reyisagod.rauxio.music.resolve
@@ -67,6 +67,7 @@ class RootPreferenceFragment : BasePreferenceFragment(R.xml.preferences_root) {
     }
 
     @Inject lateinit var versions: VersionChecker
+    @Inject lateinit var online: DiscoverPlayer
     @Inject lateinit var editor: LocalSongEditor
     @Inject lateinit var playback: PlaybackStateManager
     @Inject lateinit var commands: PlaybackCommand.Factory
@@ -168,9 +169,11 @@ class RootPreferenceFragment : BasePreferenceFragment(R.xml.preferences_root) {
                         commands.songs(listOf(song), ShuffleMode.OFF)?.let { playback.play(it) }
                         compare(song, mismatch)
                     },
-                "Open online: ${mismatch.title}" to
+                "Play online: ${mismatch.title}" to
                     {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(mismatch.url)))
+                        // Streamed through NewPipe, never swapped for the local file.
+                        online.play(listOf(onlineTrack(mismatch)), 0, streamOnly = true)
+                        compare(song, mismatch)
                     },
                 "Keep mine" to
                     {
@@ -179,6 +182,9 @@ class RootPreferenceFragment : BasePreferenceFragment(R.xml.preferences_root) {
                     },
                 "Replace mine with online" to { requestReplace(song, mismatch) }))
     }
+
+    private fun onlineTrack(mismatch: VersionChecker.Mismatch) =
+        SpotifyTrack(mismatch.url, mismatch.title, emptyList(), mismatch.durationSecs)
 
     private fun requestReplace(song: Song, mismatch: VersionChecker.Mismatch) {
         pending = mismatch
@@ -196,9 +202,7 @@ class RootPreferenceFragment : BasePreferenceFragment(R.xml.preferences_root) {
         val mismatch = pending ?: return
         pending = null
         val song = versions.song(mismatch) ?: return
-        val track =
-            SpotifyTrack(mismatch.url, mismatch.title, emptyList(), mismatch.durationSecs)
-        editor.replaceAudio(song, track)
+        editor.replaceAudio(song, onlineTrack(mismatch))
         // It stays listed until "Keep mine", in case the download fails.
     }
 }

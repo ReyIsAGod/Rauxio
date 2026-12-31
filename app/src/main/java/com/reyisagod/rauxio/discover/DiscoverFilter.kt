@@ -52,7 +52,7 @@ class DiscoverFilter @Inject constructor(@ApplicationContext private val context
 
     private fun blocked(key: Int) = preferences.getStringSet(context.getString(key), null).orEmpty()
 
-    suspend fun tracks(items: List<SpotifyTrack>) = filter(items, { it.title }, { it.artists })
+    suspend fun tracks(items: List<SpotifyTrack>) = filter(items, { "${it.title} ${it.album.orEmpty()}" }, { it.artists })
 
     suspend fun items(items: List<HomeItem>) =
         filter(items, { "${it.title} ${it.subtitle}" }) {
@@ -78,7 +78,10 @@ class DiscoverFilter @Inject constructor(@ApplicationContext private val context
         return items.filterNot { item ->
             val names = artists(item)
             val words = "${text(item)} ${names.joinToString(" ")}"
-            languages.any { SCRIPTS[it]?.containsMatchIn(words) == true } ||
+            languages.any {
+                SCRIPTS[it]?.containsMatchIn(words) == true ||
+                    ROMANIZED[it]?.containsMatchIn(words) == true
+            } ||
                 names.any { name ->
                     val info = countries.getString(name.lowercase(), "").orEmpty()
                     val country = info.substringBefore('|')
@@ -166,7 +169,7 @@ class DiscoverFilter @Inject constructor(@ApplicationContext private val context
                 Language("brx", "Bodo", Regex("[\\p{script=Devanagari}]"), "", ""),
                 Language("doi", "Dogri", Regex("[\\p{script=Devanagari}]"), "", ""),
                 Language("gu", "Gujarati", Regex("[\\p{script=Gujarati}]"), "", ""),
-                Language("hi", "Hindi", Regex("[\\p{script=Devanagari}]"), "", "bollywood"),
+                Language("hi", "Hindi", Regex("[\\p{script=Devanagari}]"), "", "bollywood;filmi"),
                 Language("kn", "Kannada", Regex("[\\p{script=Kannada}]"), "", ""),
                 Language("ks", "Kashmiri", Regex("[\\p{script=Arabic}]"), "", ""),
                 Language("kok", "Konkani", Regex("[\\p{script=Devanagari}]"), "", ""),
@@ -225,6 +228,30 @@ class DiscoverFilter @Inject constructor(@ApplicationContext private val context
                 Language("tr", "Turkish", null, "TR", ""),
                 Language("uk", "Ukrainian", null, "UA", ""),
                 Language("vi", "Vietnamese", null, "VN", "v-pop"))
+
+        /** Common words of languages that are often written in Latin letters. */
+        private fun words(list: String) =
+            Regex("\\b(${list.replace(' ', '|')})\\b", RegexOption.IGNORE_CASE)
+
+        // Leave out anything that is also a word elsewhere, such as "mere", "main" or "menu".
+        private val HINDUSTANI =
+            words(
+                "hai hain nahi nahin tera teri tere mera meri tujhe mujhe tumhe tumse dil " +
+                    "pyaar pyar ishq zindagi aankhen aankhon sajna sajni saiyaan saiyan yaara " +
+                    "yaariyan kyun kyu hoon raha rahi rahe wali aaja jaana jaane mohabbat " +
+                    "judaai sanam piya dheere kabhi humsafar deewana deewani dhadkan khwab " +
+                    "raatein baatein teriyaan meriyaan")
+
+        private val ROMANIZED =
+            mapOf(
+                "hi" to HINDUSTANI,
+                "ur" to HINDUSTANI,
+                "pa" to
+                    words(
+                        "tenu tainu mainu sohniye sohneya kudi kudiye jatt gabru nakhra " +
+                            "mundeya yaariyan"),
+                "ta" to words("kadhal kaadhal kanmani unnai ennai nenje nenjam uyire azhage"),
+                "te" to words("nuvvu nenu prema manasu neeve ninne cheliya pilla"))
 
         private val SCRIPTS = LANGUAGES.associate { it.code to it.script }
         private val COUNTRIES = LANGUAGES.associate { it.code to it.countries }

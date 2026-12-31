@@ -22,6 +22,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -51,6 +52,7 @@ constructor(private val client: SpotifyClient, private val library: SavedPlaylis
     private val _detail = MutableStateFlow(Detail(R.string.lbl_playlist))
     val detail = _detail.asStateFlow()
     private var loaded: String? = null
+    private var watch: Job? = null
 
     fun toggleFollow(onDone: () -> Unit) {
         val uri = loaded ?: return
@@ -70,11 +72,21 @@ constructor(private val client: SpotifyClient, private val library: SavedPlaylis
     fun load(uri: String, fromLibrary: Boolean) {
         if (loaded == uri) return
         loaded = uri
+        watch?.cancel()
         val saved = library.playlists.value.firstOrNull { it.uri == uri }
         if (fromLibrary && saved != null) {
             // Saved playlists work offline and without signing in. When signed in, show the
             // snapshot right away, then refresh it from Spotify so local/remote edits converge.
             _detail.value = Detail(R.string.lbl_playlist, saved.tracks, saved = saved)
+            // Follow later changes, such as a finished match or download.
+            watch =
+                viewModelScope.launch {
+                    library.playlists.collect { playlists ->
+                        val updated = playlists.firstOrNull { it.uri == uri } ?: return@collect
+                        _detail.value =
+                            Detail(R.string.lbl_playlist, updated.tracks, saved = updated)
+                    }
+                }
             if (client.isSignedIn) {
                 viewModelScope.launch {
                     try {
@@ -83,11 +95,6 @@ constructor(private val client: SpotifyClient, private val library: SavedPlaylis
                                 SpotifyPlaylist(
                                     uri, saved.name, saved.tracks.firstOrNull()?.artUrl))
                         library.save(SpotifyPlaylist(uri, saved.name, null), fresh)
-                        val updated = library.playlists.value.firstOrNull { it.uri == uri }
-                        if (loaded == uri && updated != null) {
-                            _detail.value =
-                                Detail(R.string.lbl_playlist, updated.tracks, saved = updated)
-                        }
                     } catch (e: IOException) {
                         L.e("Could not refresh saved playlist: ${e.message}")
                     }

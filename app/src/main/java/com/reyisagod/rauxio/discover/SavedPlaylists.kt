@@ -81,9 +81,16 @@ constructor(
 
     fun save(playlist: SpotifyPlaylist, tracks: List<SpotifyTrack>) {
         // Refreshes don't carry an image, so keep the one already stored.
-        val image =
-            playlist.imageUrl ?: _playlists.value.firstOrNull { it.uri == playlist.uri }?.imageUrl
-        val saved = SavedPlaylist(playlist.uri, playlist.name, tracks, imageUrl = image)
+        val old = _playlists.value.firstOrNull { it.uri == playlist.uri }
+        // Keep the known local files, else every song reads as online until matching finishes.
+        val uris = tracks.mapTo(HashSet()) { it.uri }
+        val saved =
+            SavedPlaylist(
+                playlist.uri,
+                playlist.name,
+                tracks,
+                offline = old?.offline.orEmpty().filterKeys { it in uris },
+                imageUrl = playlist.imageUrl ?: old?.imageUrl)
         _playlists.value = _playlists.value.filter { it.uri != saved.uri } + saved
         write()
         rematch()
