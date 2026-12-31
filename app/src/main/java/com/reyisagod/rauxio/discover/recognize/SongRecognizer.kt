@@ -38,7 +38,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONException
@@ -130,7 +130,7 @@ class SongRecognizer @Inject constructor(@ApplicationContext private val context
             val total = LISTEN_SECS.toLong() * RATE
             while (written < total) {
                 // Lets cancellation stop the microphone quickly.
-                ensureActive()
+                currentCoroutineContext().ensureActive()
                 val read = recorder.read(chunk, 0, chunk.size)
                 if (read <= 0) throw IOException("Microphone read failed")
                 for (i in 0 until read) ring[((written + i) % ring.size).toInt()] = chunk[i]
