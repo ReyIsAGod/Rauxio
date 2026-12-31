@@ -1,0 +1,11 @@
+# Extra words for Rauxio's "Hidden languages" filter.
+#
+# One line per language (name or code), entries separated by commas.
+# An entry can be a word, a song title or an artist name. Whole words only, any case.
+# Start an entry with - to switch off a word built into the app, e.g. -dil
+# A language can have several lines.
+
+Hindi: kesariya, arijit singh
+Punjabi:
+Tamil:
+Telugu:

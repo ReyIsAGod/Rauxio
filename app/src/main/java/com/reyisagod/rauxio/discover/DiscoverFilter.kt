@@ -23,6 +23,7 @@ import com.reyisagod.rauxio.R
 import com.reyisagod.rauxio.discover.spotify.HomeItem
 import com.reyisagod.rauxio.discover.spotify.SpotifyTrack
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -47,6 +48,7 @@ class DiscoverFilter @Inject constructor(@ApplicationContext private val context
     val preferences = PreferenceManager.getDefaultSharedPreferences(context)
     private val countries = context.getSharedPreferences("artist_info", Context.MODE_PRIVATE)
     private val mutex = Mutex()
+    private var checked = 0L
 
     val keys = setOf(context.getString(R.string.set_key_blocked_languages), context.getString(R.string.set_key_blocked_countries))
 
@@ -75,13 +77,12 @@ class DiscoverFilter @Inject constructor(@ApplicationContext private val context
         // Songs written in Latin letters show no script, so also go by MusicBrainz's tags.
         val tagWords = languages.flatMap { TAGS[it].orEmpty() }
         lookUp(items.flatMap(artists))
+        val patterns = patterns(languages)
         return items.filterNot { item ->
             val names = artists(item)
             val words = "${text(item)} ${names.joinToString(" ")}"
-            languages.any {
-                SCRIPTS[it]?.containsMatchIn(words) == true ||
-                    ROMANIZED[it]?.containsMatchIn(words) == true
-            } ||
+            languages.any { SCRIPTS[it]?.containsMatchIn(words) == true } ||
+                patterns.any { it.containsMatchIn(words) } ||
                 names.any { name ->
                     val info = countries.getString(name.lowercase(), "").orEmpty()
                     val country = info.substringBefore('|')
@@ -91,6 +92,60 @@ class DiscoverFilter @Inject constructor(@ApplicationContext private val context
                 }
         }
     }
+
+    /** The words that give away each blocked language: the built-in ones, edited by [LIST_URL]. */
+    private suspend fun patterns(languages: Set<String>): List<Regex> {
+        val lines = remoteList().lines().map { it.substringBefore('#') }.filter { ':' in it }
+        return languages.mapNotNull { code ->
+            val name = LANGUAGES.firstOrNull { it.code == code }?.name ?: return@mapNotNull null
+            val words = ROMANIZED[code].orEmpty().toMutableSet()
+            for (line in lines) {
+                val key = line.substringBefore(':').trim()
+                if (!key.equals(code, true) && !key.equals(name, true)) continue
+                for (entry in line.substringAfter(':').split(',')) {
+                    val word = entry.trim().lowercase()
+                    if (word.startsWith("-")) words.remove(word.drop(1).trim())
+                    else if (word.isNotEmpty()) words.add(word)
+                }
+            }
+            if (words.isEmpty()) return@mapNotNull null
+            val any = words.joinToString("|") { Regex.escape(it) }
+            Regex("\\b(?:$any)\\b", RegexOption.IGNORE_CASE)
+        }
+    }
+
+    /** The list on GitHub, fetched at most hourly. The last copy is used when that fails. */
+    private suspend fun remoteList() =
+        mutex.withLock {
+            withContext(Dispatchers.IO) {
+                val cache = File(context.filesDir, "filters.txt")
+                val now = System.currentTimeMillis()
+                if (now - checked > REFRESH_MS) {
+                    checked = now
+                    try {
+                        val connection = URL(LIST_URL).openConnection() as HttpURLConnection
+                        try {
+                            connection.connectTimeout = 5_000
+                            connection.readTimeout = 5_000
+                            if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+                                cache.writeText(
+                                    connection.inputStream.bufferedReader().use { it.readText() })
+                            }
+                        } finally {
+                            connection.disconnect()
+                        }
+                    } catch (e: IOException) {
+                        L.e("Filter list fetch failed: ${e.message}")
+                    }
+                }
+                try {
+                    if (cache.exists()) cache.readText() else ""
+                } catch (e: IOException) {
+                    L.e("Filter list read failed: ${e.message}")
+                    ""
+                }
+            }
+        }
 
     /** Fetches unknown artists in batches, at the one request a second MusicBrainz allows. */
     private suspend fun lookUp(names: List<String>) =
@@ -229,29 +284,34 @@ class DiscoverFilter @Inject constructor(@ApplicationContext private val context
                 Language("uk", "Ukrainian", null, "UA", ""),
                 Language("vi", "Vietnamese", null, "VN", "v-pop"))
 
-        /** Common words of languages that are often written in Latin letters. */
-        private fun words(list: String) =
-            Regex("\\b(${list.replace(' ', '|')})\\b", RegexOption.IGNORE_CASE)
+        private const val LIST_URL =
+            "https://raw.githubusercontent.com/ReyIsAGod/Rauxio/HEAD/filters.txt"
+        private const val REFRESH_MS = 60 * 60 * 1000L
 
+        /** Common words of languages that are often written in Latin letters. */
         // Leave out anything that is also a word elsewhere, such as "mere", "main" or "menu".
         private val HINDUSTANI =
-            words(
-                "hai hain nahi nahin tera teri tere mera meri tujhe mujhe tumhe tumse dil " +
-                    "pyaar pyar ishq zindagi aankhen aankhon sajna sajni saiyaan saiyan yaara " +
-                    "yaariyan kyun kyu hoon raha rahi rahe wali aaja jaana jaane mohabbat " +
-                    "judaai sanam piya dheere kabhi humsafar deewana deewani dhadkan khwab " +
-                    "raatein baatein teriyaan meriyaan")
+            ("hai hain nahi nahin tera teri tere mera meri tujhe mujhe tumhe tumse " +
+                    "dil pyaar pyar ishq zindagi aankhen aankhon sajna sajni saiyaan saiyan " +
+                    "yaara yaariyan kyun kyu hoon raha rahi rahe wali aaja jaana jaane " +
+                    "mohabbat judaai sanam piya dheere kabhi humsafar deewana deewani " +
+                    "dhadkan khwab raatein baatein teriyaan meriyaan")
+                .split(' ')
 
         private val ROMANIZED =
             mapOf(
                 "hi" to HINDUSTANI,
                 "ur" to HINDUSTANI,
                 "pa" to
-                    words(
-                        "tenu tainu mainu sohniye sohneya kudi kudiye jatt gabru nakhra " +
-                            "mundeya yaariyan"),
-                "ta" to words("kadhal kaadhal kanmani unnai ennai nenje nenjam uyire azhage"),
-                "te" to words("nuvvu nenu prema manasu neeve ninne cheliya pilla"))
+                    ("tenu tainu mainu sohniye sohneya kudi kudiye jatt gabru nakhra mundeya " +
+                    "yaariyan")
+                        .split(' '),
+                "ta" to
+                    ("kadhal kaadhal kanmani unnai ennai nenje nenjam uyire azhage")
+                        .split(' '),
+                "te" to
+                    ("nuvvu nenu prema manasu neeve ninne cheliya pilla")
+                        .split(' '))
 
         private val SCRIPTS = LANGUAGES.associate { it.code to it.script }
         private val COUNTRIES = LANGUAGES.associate { it.code to it.countries }
