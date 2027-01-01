@@ -16,6 +16,10 @@
         app:key="@string/set_key_accent"
         app:title="@string/set_accent" />
 
+    <Preference
+        app:key="app_logo"
+        app:title="@string/set_logo" />
+
     <SwitchPreferenceCompat
         app:defaultValue="false"
         app:key="@string/set_key_black_theme"

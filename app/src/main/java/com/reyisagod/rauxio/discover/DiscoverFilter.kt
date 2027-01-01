@@ -77,27 +77,76 @@ class DiscoverFilter @Inject constructor(@ApplicationContext private val context
         // Songs written in Latin letters show no script, so also go by MusicBrainz's tags.
         val tagWords = languages.flatMap { TAGS[it].orEmpty() }
         lookUp(items.flatMap(artists))
-        val patterns = patterns(languages)
-        return items.filterNot { item ->
-            val names = artists(item)
-            val words = "${text(item)} ${names.joinToString(" ")}"
-            languages.any { SCRIPTS[it]?.containsMatchIn(words) == true } ||
-                patterns.any { it.containsMatchIn(words) } ||
-                names.any { name ->
-                    val info = countries.getString(name.lowercase(), "").orEmpty()
-                    val country = info.substringBefore('|')
-                    val tags = info.substringAfter('|', "")
-                    val words = tags.split(';', ' ')
-                    country in blockedCountries || tagWords.any { it in words }
-                }
+        val words = wordList(languages)
+        // A large list and a long page of results are too much work for the main thread.
+        return withContext(Dispatchers.Default) {
+            items.filterNot { item ->
+                val names = artists(item)
+                val shown = "${text(item)} ${names.joinToString(" ")}"
+                languages.any { SCRIPTS[it]?.containsMatchIn(shown) == true } ||
+                    words.matches(shown) ||
+                    names.any { name ->
+                        val info = countries.getString(name.lowercase(), "").orEmpty()
+                        val country = info.substringBefore('|')
+                        val tags = info.substringAfter('|', "").split(';', ' ')
+                        country in blockedCountries || tagWords.any { it in tags }
+                    }
+            }
         }
     }
 
+    /**
+     * Words and phrases to look for. Each part of the text is looked up in a set, so the time
+     * taken depends on the length of the text and hardly at all on the size of the list.
+     */
+    private class WordList(private val entries: Set<String>, private val longest: Int) {
+        fun matches(text: String): Boolean {
+            val words = split(text)
+            for (start in words.indices) {
+                var phrase = words[start]
+                if (phrase in entries) return true
+                for (end in start + 1 until minOf(words.size, start + longest)) {
+                    phrase = "$phrase ${words[end]}"
+                    if (phrase in entries) return true
+                }
+            }
+            return false
+        }
+
+        companion object {
+            private val SEPARATORS = Regex("[^\\p{L}\\p{M}\\p{N}_]+")
+
+            fun split(text: String) = text.lowercase().split(SEPARATORS).filter { it.isNotEmpty() }
+        }
+    }
+
+    private var built: Pair<Pair<Set<String>, Long>, WordList>? = null
+
     /** The words that give away each blocked language: the built-in ones, edited by [LIST_URL]. */
-    private suspend fun patterns(languages: Set<String>): List<Regex> {
-        val lines = remoteList().lines().map { it.substringBefore('#') }.filter { ':' in it }
-        return languages.mapNotNull { code ->
-            val name = LANGUAGES.firstOrNull { it.code == code }?.name ?: return@mapNotNull null
+    private suspend fun wordList(languages: Set<String>): WordList {
+        val file = remoteList()
+        return mutex.withLock {
+            // Parsing a long list takes a moment, so only do it when something has changed.
+            val version = languages.toSet() to file.lastModified()
+            built?.takeIf { it.first == version }?.second
+                ?: withContext(Dispatchers.Default) { build(languages, file) }
+                    .also { built = version to it }
+        }
+    }
+
+    private fun build(languages: Set<String>, file: File): WordList {
+        val text =
+            try {
+                if (file.exists()) file.readText() else ""
+            } catch (e: IOException) {
+                L.e("Filter list read failed: ${e.message}")
+                ""
+            }
+        val lines = text.lineSequence().map { it.substringBefore('#') }.filter { ':' in it }.toList()
+        val entries = HashSet<String>()
+        var longest = 1
+        for (code in languages) {
+            val name = LANGUAGES.firstOrNull { it.code == code }?.name ?: continue
             val words = ROMANIZED[code].orEmpty().toMutableSet()
             for (line in lines) {
                 val key = line.substringBefore(':').trim()
@@ -108,10 +157,14 @@ class DiscoverFilter @Inject constructor(@ApplicationContext private val context
                     else if (word.isNotEmpty()) words.add(word)
                 }
             }
-            if (words.isEmpty()) return@mapNotNull null
-            val any = words.joinToString("|") { Regex.escape(it) }
-            Regex("\\b(?:$any)\\b", RegexOption.IGNORE_CASE)
+            for (word in words) {
+                val parts = WordList.split(word)
+                if (parts.isEmpty()) continue
+                entries.add(parts.joinToString(" "))
+                longest = maxOf(longest, parts.size)
+            }
         }
+        return WordList(entries, longest)
     }
 
     /** The list on GitHub, fetched at most hourly. The last copy is used when that fails. */
@@ -128,8 +181,12 @@ class DiscoverFilter @Inject constructor(@ApplicationContext private val context
                             connection.connectTimeout = 5_000
                             connection.readTimeout = 5_000
                             if (connection.responseCode == HttpURLConnection.HTTP_OK) {
-                                cache.writeText(
-                                    connection.inputStream.bufferedReader().use { it.readText() })
+                                val text =
+                                    connection.inputStream.bufferedReader().use { it.readText() }
+                                // An unchanged file keeps its date, so it is not parsed again.
+                                if (!cache.exists() || cache.readText() != text) {
+                                    cache.writeText(text)
+                                }
                             }
                         } finally {
                             connection.disconnect()
@@ -138,12 +195,7 @@ class DiscoverFilter @Inject constructor(@ApplicationContext private val context
                         L.e("Filter list fetch failed: ${e.message}")
                     }
                 }
-                try {
-                    if (cache.exists()) cache.readText() else ""
-                } catch (e: IOException) {
-                    L.e("Filter list read failed: ${e.message}")
-                    ""
-                }
+                cache
             }
         }
 

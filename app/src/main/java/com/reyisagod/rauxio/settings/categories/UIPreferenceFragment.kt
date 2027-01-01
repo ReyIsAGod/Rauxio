@@ -20,6 +20,8 @@ package com.reyisagod.rauxio.settings.categories
 
 import androidx.navigation.fragment.findNavController
 import androidx.preference.Preference
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.reyisagod.rauxio.ui.AppLogo
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import com.reyisagod.rauxio.R
@@ -47,6 +49,25 @@ class UIPreferenceFragment : BasePreferenceFragment(R.xml.preferences_ui) {
 
     override fun onSetupPreference(preference: Preference) {
         when (preference.key) {
+            "app_logo" -> {
+                val context = requireContext()
+                preference.setSummary(AppLogo.current(context).title)
+                preference.setOnPreferenceClickListener {
+                    MaterialAlertDialogBuilder(context)
+                        .setTitle(R.string.set_logo)
+                        .setSingleChoiceItems(
+                            AppLogo.entries.map { getString(it.title) }.toTypedArray(),
+                            AppLogo.current(context).ordinal) { dialog, which ->
+                                val logo = AppLogo.entries[which]
+                                logo.apply(context)
+                                preference.setSummary(logo.title)
+                                dialog.dismiss()
+                            }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                    true
+                }
+            }
             getString(R.string.set_key_theme) -> {
                 L.d("Configuring theme setting")
                 preference.onPreferenceChangeListener =

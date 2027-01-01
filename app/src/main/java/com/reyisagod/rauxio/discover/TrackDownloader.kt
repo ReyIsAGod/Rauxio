@@ -76,6 +76,12 @@ constructor(
     private val tagger: AudioTagger,
     private val matches: VideoMatches,
 ) {
+    private val insertLock = Any()
+
+    /** True when there is too little free space left to hold another song. */
+    val lowSpace: Boolean
+        get() = context.cacheDir.usableSpace < LOW_SPACE_BYTES
+
     /** True when downloads are limited to Wi-Fi and the device is not on it. */
     val waitingForWifi: Boolean
         get() {
@@ -110,25 +116,35 @@ constructor(
         return library.songs.firstOrNull { it.uri.toString() == uri }
     }
 
-    /**
-     * Downloads [track] into the scanned Music folder and returns its MediaStore row, or the
-     * existing row if it is already downloaded. Null if every candidate fails.
-     */
-    suspend fun download(
+    /** A transferred song waiting to be converted. [file] is null if already in the library. */
+    class Fetched(val existing: Uri?, val file: File?, val format: DownloadFormat)
+
+    /** The network half of a download. Null if every candidate fails. */
+    suspend fun fetch(
         track: SpotifyTrack,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
-    ): Uri? =
+    ): Fetched? =
         withContext(Dispatchers.IO) {
-            localSong(track)?.uri?.let { return@withContext it }
-            if (waitingForWifi) return@withContext null
             val format = DownloadPrefs(context).format
-            val source = fetchAudio(track, format.extension, onProgress) ?: return@withContext null
-            // Do not save a song that was cancelled while it was being fetched.
+            localSong(track)?.uri?.let { return@withContext Fetched(it, null, format) }
+            if (waitingForWifi) return@withContext null
+            val file = fetchAudio(track, format.extension, onProgress) ?: return@withContext null
+            // Do not keep a song that was cancelled while it was being fetched.
             if (!isActive) {
-                source.delete()
+                file.delete()
                 return@withContext null
             }
-            publish(track, source, format)
+            Fetched(null, file, format)
+        }
+
+    /**
+     * The conversion half of a download: converts, tags and saves [fetched] into the scanned
+     * Music folder, returning its MediaStore row. Null if it could not be saved.
+     */
+    suspend fun save(track: SpotifyTrack, fetched: Fetched): Uri? =
+        withContext(Dispatchers.IO) {
+            val file = fetched.file ?: return@withContext fetched.existing
+            publish(track, file, fetched.format) { ensureActive() }
         }
 
     /**
@@ -161,6 +177,7 @@ constructor(
                     return@withContext null
                 }
             for (video in videos) {
+                if (lowSpace) break
                 if (video == known) continue
                 val file = attemptVideo(video, mime, onProgress) ?: continue
                 matches[track.uri] = video
@@ -179,6 +196,7 @@ constructor(
             if (tried > 0) delay(RETRY_DELAY_MS * tried)
             if (waitingForWifi) return null
             fetchVideo(video, mime, onProgress)?.let { return it }
+            if (lowSpace) return null
         }
         return null
     }
@@ -221,16 +239,9 @@ constructor(
         return basic.copy(album = found.album, year = found.year, artUrl = found.artUrl ?: basic.artUrl)
     }
 
-    /**
-     * Downloads [track], waits for the library index to pick it up, and returns the local
-     * [Song]. Null if the download failed or the song never appeared in the index.
-     */
-    suspend fun downloadAndIndex(
-        track: SpotifyTrack,
-        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
-    ): Song? {
+    /** Waits for the library index to pick up a saved [track]. Null if it never appears. */
+    suspend fun awaitIndexed(track: SpotifyTrack): Song? {
         localSong(track)?.let { return it }
-        download(track, onProgress) ?: return null
         // MediaStore insertion notifies the indexer, but ask explicitly and wait for it to land.
         music.requestIndex(true)
         repeat(INDEX_ATTEMPTS) {
@@ -244,7 +255,12 @@ constructor(
      * Converts and tags [source], then publishes it to the Music folder via MediaStore. Every
      * failure returns null: some devices reject inserts, which must not crash the app.
      */
-    private fun publish(track: SpotifyTrack, source: File, format: DownloadFormat): Uri? {
+    private fun publish(
+        track: SpotifyTrack,
+        source: File,
+        format: DownloadFormat,
+        checkCancelled: () -> Unit,
+    ): Uri? {
         var uri: Uri? = null
         var cover: File? = null
         val output = tagger.temp(format.extension)
@@ -263,19 +279,24 @@ constructor(
                 return null
             }
 
-            val displayName = uniqueDisplayName(fileName(track, format.extension))
-            val values =
-                ContentValues().apply {
-                    put(MediaStore.Audio.Media.DISPLAY_NAME, displayName)
-                    put(MediaStore.Audio.Media.MIME_TYPE, format.mime)
-                    put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC)
-                    put(MediaStore.Audio.Media.IS_PENDING, 1)
-                }
+            // Converting takes a while, so check again before saving anything.
+            checkCancelled()
             val collection =
                 MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            // Conversions run side by side, and two must not pick the same file name.
             val row =
-                context.contentResolver.insert(collection, values)
-                    ?: return null.also { L.e("Could not create MediaStore row for $displayName") }
+                synchronized(insertLock) {
+                    val displayName = uniqueDisplayName(fileName(track, format.extension))
+                    val values =
+                        ContentValues().apply {
+                            put(MediaStore.Audio.Media.DISPLAY_NAME, displayName)
+                            put(MediaStore.Audio.Media.MIME_TYPE, format.mime)
+                            put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC)
+                            put(MediaStore.Audio.Media.IS_PENDING, 1)
+                        }
+                    context.contentResolver.insert(collection, values)
+                }
+                    ?: return null.also { L.e("Could not create MediaStore row for ${track.title}") }
             uri = row
             output.inputStream().use { input ->
                 val out =
@@ -287,6 +308,8 @@ constructor(
             context.contentResolver.update(row, done, null, null)
             L.d("Downloaded ${track.uri} to $row")
             return row
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             L.e("Download failed for ${track.title}: ${e.message}")
             uri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
@@ -424,6 +447,7 @@ constructor(
         /** The first try and three retries. */
         const val TRIES_PER_VIDEO = 4
         const val RETRY_DELAY_MS = 500L
+        const val LOW_SPACE_BYTES = 50L * 1024 * 1024
         const val INDEX_ATTEMPTS = 30
         const val INDEX_DELAY_MS = 1_000L
     }

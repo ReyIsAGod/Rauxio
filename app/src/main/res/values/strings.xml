@@ -619,6 +619,12 @@
     <string name="lng_download_cancelled">Download cancelled</string>
     <string name="lbl_downloads">Downloads</string>
     <string name="lbl_download_queued">Queued</string>
+    <string name="set_logo">App logo</string>
+    <string name="lbl_logo_default">Default</string>
+    <string name="lbl_logo_light">Light</string>
+    <string name="lbl_logo_gold">Golden</string>
+    <string name="lbl_download_converting">Converting</string>
+    <string name="err_discover_storage">Storage is full</string>
     <string name="lbl_download_downloading">Downloading</string>
     <string name="lbl_download_cancel_all">Cancel all downloads</string>
     <string name="err_discover_download">Download failed</string>

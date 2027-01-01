@@ -42,6 +42,7 @@ import com.reyisagod.rauxio.BuildConfig
 import com.reyisagod.rauxio.R
 import com.reyisagod.rauxio.databinding.FragmentAboutBinding
 import com.reyisagod.rauxio.music.MusicViewModel
+import com.reyisagod.rauxio.ui.AppLogo
 import com.reyisagod.rauxio.playback.formatDurationMs
 import com.reyisagod.rauxio.ui.ViewBindingFragment
 import com.reyisagod.rauxio.util.collectImmediately
@@ -74,6 +75,7 @@ class AboutFragment : ViewBindingFragment<FragmentAboutBinding>() {
 
     override fun onBindingCreated(binding: FragmentAboutBinding, savedInstanceState: Bundle?) {
         super.onBindingCreated(binding, savedInstanceState)
+        binding.aboutAuxioIcon.setImageResource(AppLogo.current(requireContext()).icon)
 
         // --- UI SETUP ---
         binding.aboutToolbar.setNavigationOnClickListener { findNavController().navigateUp() }

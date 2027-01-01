@@ -95,6 +95,8 @@ class DownloadsDialogFragment : ViewBindingBottomSheetDialogFragment<DialogDownl
                     } else {
                         "${context.getString(R.string.lbl_download_downloading)} · $bytes"
                     }
+                } else if (item.isConverting) {
+                    context.getString(R.string.lbl_download_converting)
                 } else {
                     context.getString(R.string.lbl_download_queued)
                 }

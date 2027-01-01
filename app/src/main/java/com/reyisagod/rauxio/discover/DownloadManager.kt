@@ -28,6 +28,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -47,6 +50,7 @@ data class DownloadItemUi(
     val id: Long,
     val label: String,
     val isCurrent: Boolean,
+    val isConverting: Boolean = false,
 )
 
 /** Snapshot of the active download queue, for the notification and the in-app list. */
@@ -61,12 +65,12 @@ data class DownloadUiState(
 
 /**
  * Owns the download queue. Every request — single songs, add-to-playlist and whole
- * playlists — is flattened into per-song items that run one at a time under a single
+ * playlists — is flattened into per-song items. They transfer one at a time, while finished
+ * transfers are converted in the background, so neither step waits on the other. All share one
  * aggregated progress notification ("2/5 songs downloaded · current song · 1MB / 3MB ·
  * 512KB/s" with a Cancel action), instead of each request posting its own 0/1 (or n/m)
  * notification and finishing over the previous one. The queue can be cancelled all at
  * once (notification action, in-app) or per song (in-app list).
- * ([TrackDownloader] shares fixed temp file names, so transfers must not overlap.)
  */
 @Singleton
 class DownloadManager
@@ -92,6 +96,8 @@ constructor(
         val label: String,
         val playlist: Playlist? = null,
         val batchTitle: String? = null,
+        /** Times this song was converted again after running out of space. */
+        val retries: Int = 0,
     )
 
     private val queue = ArrayDeque<WorkItem>()
@@ -99,10 +105,21 @@ constructor(
     private var currentJob: Job? = null
     private var currentItem: WorkItem? = null
 
+    private class Processing(val item: WorkItem, val job: Job)
+
+    /** Transferred songs still being converted and saved. Main thread only. */
+    private val processing = LinkedHashMap<Long, Processing>()
+    /** Songs saved this session, which the library may not have indexed yet. */
+    private val saved = mutableSetOf<String>()
+    private val converters = Semaphore(CONVERTERS)
+    /** Stops transfers running far ahead of conversion and filling the cache. */
+    private val slots = Semaphore(MAX_AHEAD)
+
     private var sessionTitle: String? = null
     private var sessionActive = false
     private var sessionHadBatch = false
     private var cancelAllRequested = false
+    private var storageFull = false
     private var done = 0
     private var failed = 0
     private var total = 0
@@ -133,6 +150,8 @@ constructor(
         total -= queue.size
         queue.clear()
         currentJob?.cancel()
+        processing.values.forEach { it.job.cancel() }
+        processing.clear()
         // Finish now instead of waiting for a blocking lookup or conversion to return.
         workerJob?.cancel()
         workerJob = null
@@ -144,6 +163,15 @@ constructor(
         if (currentItem?.id == id) {
             currentJob?.cancel()
             messageEvent.put(R.string.lng_download_cancelled)
+            return
+        }
+        val converting = processing.remove(id)
+        if (converting != null) {
+            converting.job.cancel()
+            total--
+            messageEvent.put(R.string.lng_download_cancelled)
+            publish()
+            finishIfIdle()
             return
         }
         val removed = queue.count { it.id == id }
@@ -166,84 +194,157 @@ constructor(
         total += items.size
         sessionActive = true
         publish()
-        if (workerJob?.isActive != true) {
-            workerJob = scope.launch { runLoop() }
-        }
+        startWorker()
     }
 
+    private fun startWorker() {
+        if (workerJob?.isActive == true) return
+        val job = scope.launch(start = CoroutineStart.LAZY) { runLoop() }
+        workerJob = job
+        job.start()
+    }
+
+    /** The transfer loop. Each finished transfer is handed to [convert]. */
     private suspend fun runLoop() {
-        while (true) {
-            val item = queue.removeFirstOrNull() ?: break
-            currentItem = item
-            currentBytes = null
-            bytesStarted = false
-            lastPostMs = 0L
-            publish()
-            val success =
-                try {
-                    val job = scope.async { execute(item) }
-                    currentJob = job
-                    job.await()
-                } catch (e: CancellationException) {
-                    // Everything was cancelled, and this worker must not touch a newer queue.
-                    currentCoroutineContext().ensureActive()
-                    currentJob = null
-                    if (cancelAllRequested) {
+        while (queue.isNotEmpty()) {
+            slots.acquire()
+            var handedOff = false
+            try {
+                val item = queue.removeFirstOrNull() ?: break
+                currentItem = item
+                currentBytes = null
+                bytesStarted = false
+                lastPostMs = 0L
+                publish()
+                val fetched =
+                    try {
+                        val job = scope.async { fetch(item) }
+                        currentJob = job
+                        job.await()
+                    } catch (e: CancellationException) {
+                        // Everything was cancelled, and this worker must not touch a newer queue.
+                        currentCoroutineContext().ensureActive()
+                        currentJob = null
                         currentItem = null
-                        break
+                        if (cancelAllRequested) break
+                        // Single-song cancel from the in-app list: drop it from the totals
+                        // and move on to the next queued download.
+                        total--
+                        publish()
+                        continue
+                    } catch (e: Throwable) {
+                        // Including errors, such as a native library failing to load: a
+                        // download that goes wrong must fail, not close the app.
+                        L.e(e, "Download crashed")
+                        null
                     }
-                    // Single-song cancel from the in-app list: drop it from the totals
-                    // and move on to the next queued download.
-                    total--
-                    currentItem = null
+                currentJob = null
+                currentItem = null
+                currentBytes = null
+                if (fetched != null) {
+                    convert(item, fetched)
+                    handedOff = true
+                } else if (downloader.lowSpace && processing.isNotEmpty()) {
+                    // Converting frees cached files, so try this song again after one finishes.
+                    queue.addFirst(item)
                     publish()
-                    continue
-                } catch (e: Throwable) {
-                    // Including errors, such as a native library failing to load: a download
-                    // that goes wrong must fail, not close the app.
-                    L.e(e, "Download crashed")
-                    false
+                    processing.values.firstOrNull()?.job?.join()
+                } else {
+                    tally(item, false)
+                    if (downloader.lowSpace) stopForStorage()
                 }
-            currentJob = null
-            currentItem = null
-            currentBytes = null
-            if (success) {
-                done++
-                if (item.batchTitle == null) {
-                    messageEvent.put(
-                        if (item.playlist != null) {
-                            R.string.lng_discover_added
-                        } else {
-                            R.string.lng_discover_downloaded
-                        })
-                }
-            } else {
-                failed++
-                if (item.batchTitle == null) {
-                    messageEvent.put(downloadError())
-                }
+                publish()
+            } finally {
+                if (!handedOff) slots.release()
             }
-            publish()
         }
-        finishSession()
+        workerJob = null
+        finishIfIdle()
     }
 
-    private suspend fun execute(item: WorkItem): Boolean {
+    private suspend fun fetch(item: WorkItem): TrackDownloader.Fetched? {
+        // The same song may still be converting, so wait rather than transfer it twice.
+        processing.values.firstOrNull { it.item.track.uri == item.track.uri }?.job?.join()
+        if (item.track.uri in saved) {
+            return TrackDownloader.Fetched(null, null, DownloadPrefs(context).format)
+        }
         // Progress arrives on background threads, but the queue belongs to the main thread.
-        val onBytes: (Long, Long) -> Unit = { downloaded, totalBytes ->
+        return downloader.fetch(item.track) { downloaded, totalBytes ->
             scope.launch { onProgress(item, downloaded, totalBytes) }
         }
-        val playlist = item.playlist
-        return if (playlist == null) {
-            val uri = downloader.download(item.track, onBytes)
-            if (uri != null) music.requestIndex(true)
-            uri != null
-        } else {
-            val song = downloader.downloadAndIndex(item.track, onBytes) ?: return false
-            val current = music.library?.findPlaylist(playlist.uid) ?: playlist
-            music.addToPlaylist(listOf(song), current)
-            playlistSync.push(current.name.resolve(context), item.track)
-            true
+    }
+
+    private fun convert(item: WorkItem, fetched: TrackDownloader.Fetched) {
+        val job =
+            scope.launch(start = CoroutineStart.LAZY) {
+                val success =
+                    try {
+                        save(item, fetched)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        L.e(e, "Conversion crashed")
+                        false
+                    }
+                // Gone if it was cancelled while finishing.
+                if (processing.remove(item.id) == null) return@launch
+                val outOfSpace = !success && downloader.lowSpace
+                val canFree = processing.isNotEmpty() || currentItem != null
+                if (outOfSpace && canFree && item.retries < MAX_RETRIES) {
+                    queue.addFirst(item.copy(retries = item.retries + 1))
+                    startWorker()
+                } else {
+                    tally(item, success)
+                    if (outOfSpace && !canFree) stopForStorage()
+                }
+                publish()
+                finishIfIdle()
+            }
+        job.invokeOnCompletion {
+            slots.release()
+            fetched.file?.delete()
+        }
+        processing[item.id] = Processing(item, job)
+        job.start()
+    }
+
+    private suspend fun save(item: WorkItem, fetched: TrackDownloader.Fetched): Boolean {
+        // A song saved earlier this session has neither a file nor a row, and needs no work.
+        if (fetched.file != null) {
+            converters.withPermit { downloader.save(item.track, fetched) } ?: return false
+            saved.add(item.track.uri)
+            music.requestIndex(true)
+        }
+        val playlist = item.playlist ?: return true
+        val song = downloader.awaitIndexed(item.track) ?: return false
+        val current = music.library?.findPlaylist(playlist.uid) ?: playlist
+        music.addToPlaylist(listOf(song), current)
+        playlistSync.push(current.name.resolve(context), item.track)
+        return true
+    }
+
+    private fun tally(item: WorkItem, success: Boolean) {
+        if (success) done++ else failed++
+        if (item.batchTitle != null) return
+        messageEvent.put(
+            when {
+                !success -> downloadError()
+                item.playlist != null -> R.string.lng_discover_added
+                else -> R.string.lng_discover_downloaded
+            })
+    }
+
+    /** Nothing is left to free, so the songs still waiting cannot be saved. */
+    private fun stopForStorage() {
+        storageFull = true
+        failed += queue.size
+        queue.clear()
+    }
+
+    private fun finishIfIdle() {
+        if (queue.isEmpty() && processing.isEmpty() && currentItem == null &&
+            workerJob?.isActive != true) {
+            finishSession()
         }
     }
 
@@ -275,14 +376,18 @@ constructor(
             messageEvent.put(R.string.lng_download_cancelled)
         } else if (sessionHadBatch) {
             messageEvent.put(
-                if (done == 0) downloadError()
+                if (done == 0 || storageFull) downloadError()
                 else R.string.lng_discover_downloaded_batch)
             music.requestIndex(true)
+        } else if (storageFull) {
+            messageEvent.put(R.string.err_discover_storage)
         }
         sessionActive = false
         sessionHadBatch = false
         cancelAllRequested = false
+        storageFull = false
         sessionTitle = null
+        saved.clear()
         done = 0
         failed = 0
         total = 0
@@ -292,32 +397,45 @@ constructor(
 
     private fun publish() {
         val items = buildList {
+            processing.values.forEach {
+                add(DownloadItemUi(it.item.id, it.item.label, isCurrent = false, isConverting = true))
+            }
             currentItem?.let { add(DownloadItemUi(it.id, it.label, isCurrent = true)) }
             queue.forEach { add(DownloadItemUi(it.id, it.label, isCurrent = false)) }
         }
+        val label = currentItem?.label ?: processing.values.firstOrNull()?.item?.label
+        val status =
+            if (currentItem == null && processing.isNotEmpty()) {
+                context.getString(R.string.lbl_download_converting)
+            } else {
+                currentBytes
+            }
         _state.value =
             DownloadUiState(
                 active = sessionActive,
                 done = done,
                 total = total,
-                currentLabel = currentItem?.label,
-                byteText = currentBytes,
+                currentLabel = label,
+                byteText = status,
                 items = items,
             )
-        if (sessionActive && (currentItem != null || items.isNotEmpty())) {
+        if (sessionActive && items.isNotEmpty()) {
             notifier.progress(
                 sessionTitle ?: context.getString(R.string.lbl_discover_download),
                 done,
                 total,
-                currentItem?.label,
-                currentBytes,
+                label,
+                status,
             )
         }
     }
 
     private fun downloadError() =
-        if (downloader.waitingForWifi) R.string.err_discover_wifi
-        else R.string.err_discover_download
+        when {
+            storageFull || downloader.lowSpace -> R.string.err_discover_storage
+            downloader.waitingForWifi -> R.string.err_discover_wifi
+            else -> R.string.err_discover_download
+        }
 
     /** "Artist - Title" display label, matching [TrackDownloader]'s file naming. */
     private fun trackLabel(track: SpotifyTrack): String {
@@ -328,5 +446,10 @@ constructor(
     private companion object {
         /** Minimum gap between byte-progress notification posts during a transfer. */
         const val PROGRESS_POST_MS = 500L
+        /** Conversions running at once. */
+        const val CONVERTERS = 2
+        /** Songs that may be transferred but not yet saved. */
+        const val MAX_AHEAD = 500
+        const val MAX_RETRIES = 5
     }
 }
