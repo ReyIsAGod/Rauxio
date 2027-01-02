@@ -40,6 +40,9 @@ object TrackMatcher {
     private val BRACKETS = Regex("[(\\[].*?[)\\]]")
     private val TOPIC = Regex("\\s*-\\s*topic\\s*$", RegexOption.IGNORE_CASE)
     private val VARIANTS = setOf("live", "remix", "cover", "karaoke", "instrumental", "acoustic")
+    private val FILLER =
+        setOf("official", "music", "video", "lyric", "lyrics", "audio", "topic", "hd", "remaster", "remastered")
+    private val YEAR = Regex("(19|20)\\d\\d")
     private val SEPARATORS = Regex("[^\\p{L}\\p{N}]+")
     private val MARKS = Regex("\\p{M}+")
 
@@ -62,12 +65,16 @@ object TrackMatcher {
     ): Candidate? {
         val wanted = words(baseTitle(title))
         if (wanted.isEmpty()) return null
+        val wantedArtists = artists.flatMap { words(it) }.toSet()
         return candidates
             .filter { durationSecs <= 0 || abs(it.durationSecs - durationSecs) <= MAX_DRIFT_SECS }
             .filter { candidate ->
                 val found = words(candidate.title)
                 val credits = found + words(candidate.uploader)
-                found.containsAll(wanted) &&
+                // Titles must match, not just contain the wanted words: "Alone" must not
+                // match "Better Off (Alone, Pt. III)", whose 152s is within drift of 161s.
+                val strip = wantedArtists + words(candidate.uploader)
+                coreWords(title, strip) == coreWords(candidate.title, strip) &&
                     artists.any { words(it).let { a -> a.isNotEmpty() && credits.containsAll(a) } } &&
                     VARIANTS.none { (it in found) != (it in wanted) }
             }
@@ -157,6 +164,13 @@ object TrackMatcher {
             .lowercase()
             .replace(SEPARATORS, " ")
             .trim()
+
+    /** Title words without filler, years or artist names embedded in the title. */
+    private fun coreWords(title: String, strip: Set<String>): Set<String> {
+        val all = words(baseTitle(title))
+        val core = all.filterNot { it in FILLER || it in strip || YEAR.matches(it) }.toSet()
+        return core.ifEmpty { all - FILLER }.ifEmpty { all }
+    }
 
     private fun words(text: String): Set<String> =
         Normalizer.normalize(text, Normalizer.Form.NFKD)
