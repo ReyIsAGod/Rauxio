@@ -38,6 +38,7 @@ import com.reyisagod.rauxio.list.menu.DeleteSongDialog
 import com.reyisagod.rauxio.list.menu.MenuItemAdapter
 import com.reyisagod.rauxio.music.MusicRepository
 import com.reyisagod.rauxio.music.MusicViewModel
+import com.reyisagod.rauxio.playback.connect.ConnectDialog
 import com.reyisagod.rauxio.music.resolve
 import com.reyisagod.rauxio.music.resolveNames
 import com.reyisagod.rauxio.ui.ViewBindingBottomSheetDialogFragment
@@ -113,6 +114,8 @@ class PlaybackSongMenuDialogFragment : ViewBindingBottomSheetDialogFragment<Dial
     private fun select(id: Int, song: Song) {
         when (id) {
             R.id.action_playlist_add -> pickPlaylist(song)
+            R.id.action_connect ->
+                ConnectDialog().show(requireActivity().supportFragmentManager, "connect")
             R.id.action_artist_details -> detailModel.showArtist(song)
             R.id.action_album_details -> detailModel.showAlbum(song.album)
             R.id.action_detail -> detailModel.showSong(song)

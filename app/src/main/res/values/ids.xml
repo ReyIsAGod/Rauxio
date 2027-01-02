@@ -4,6 +4,5 @@
     <item name="action_discover_save" type="id" />
     <item name="action_discover_follow" type="id" />
     <item name="action_discover_like" type="id" />
-    <item name="action_discover_queue" type="id" />
     <item name="action_discover_download" type="id" />
 </resources>

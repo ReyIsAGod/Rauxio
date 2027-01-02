@@ -28,6 +28,9 @@ import com.reyisagod.rauxio.util.GoldGradient
 import android.content.res.ColorStateList
 import com.reyisagod.rauxio.util.setGoldTitle
 import android.os.Bundle
+import kotlinx.coroutines.Job
+import com.reyisagod.rauxio.ui.BlendedArt
+import androidx.constraintlayout.widget.ConstraintLayout
 import android.view.LayoutInflater
 import android.view.MenuItem
 import android.view.View
@@ -58,6 +61,9 @@ import com.reyisagod.rauxio.util.systemBarInsetsCompat
 class DiscoverPanelFragment :
     ViewBindingFragment<FragmentPlaybackPanelBinding>(), StyledSeekBar.Listener {
     private val model: DiscoverViewModel by activityViewModels()
+    private var backdrop: ImageView? = null
+    private var backdropUrl: String? = null
+    private var backdropJob: Job? = null
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private var pageCallback: ViewPager2.OnPageChangeCallback? = null
     private var likeItem: MenuItem? = null
@@ -110,6 +116,9 @@ class DiscoverPanelFragment :
         savedInstanceState: Bundle?,
     ) {
         super.onBindingCreated(binding, savedInstanceState)
+        if (BlendedArt.isEnabled(requireContext())) {
+            backdrop = BlendedArt.addBackdrop(binding.root as ConstraintLayout)
+        }
         binding.root.setOnApplyWindowInsetsListener { view, insets ->
             view.updatePadding(bottom = insets.systemBarInsetsCompat.bottom)
             insets
@@ -143,14 +152,6 @@ class DiscoverPanelFragment :
                 .setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
                 .setOnMenuItemClickListener {
                     EqualizerDialog().show(childFragmentManager, "equalizer")
-                    true
-                }
-            menu.add(0, R.id.action_discover_queue, 0, R.string.lbl_queue)
-                .setIcon(R.drawable.ic_song_24)
-                .setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
-                .setOnMenuItemClickListener {
-                    // The shared queue sheet, filled with Discover tracks while active.
-                    playbackModel.openQueue()
                     true
                 }
             refreshMenu()
@@ -214,6 +215,8 @@ class DiscoverPanelFragment :
         likeItem = null
         likeChecked = null
         binding.playbackPager.adapter = null
+        backdrop = null
+        backdropUrl = null
     }
 
     private fun toggleLike() {
@@ -265,6 +268,7 @@ class DiscoverPanelFragment :
             }
         binding.playbackAlbum?.text = track.album
         binding.playbackSeekBar?.durationDs = track.durationSecs * 10
+        updateBackdrop(track.artUrl)
         binding.playbackSeekBar?.setWaveEnabled(state.isPlaying)
         binding.playbackPlayPause.isChecked = state.isPlaying
         binding.playbackRepeat.isChecked = state.repeat.name != "NONE"
@@ -274,6 +278,18 @@ class DiscoverPanelFragment :
         if (binding.playbackPager.currentItem != state.index) {
             binding.playbackPager.setCurrentItem(state.index, false)
         }
+    }
+
+    private fun updateBackdrop(url: String?) {
+        val view = backdrop ?: return
+        if (url == backdropUrl) return
+        backdropUrl = url
+        backdropJob?.cancel()
+        backdropJob =
+            viewLifecycleOwner.lifecycleScope.launch {
+                val bitmap = url?.let { Artwork.bitmap(it) }
+                view.setImageBitmap(bitmap?.let(BlendedArt::soften))
+            }
     }
 
     private class ArtAdapter(private val scope: CoroutineScope) :
@@ -291,13 +307,16 @@ class DiscoverPanelFragment :
         override fun getItemCount() = tracks.size
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-            val image = ImageView(parent.context)
+            val blended = BlendedArt.isEnabled(parent.context)
+            val image =
+                if (blended) BlendedArt.FadingImageView(parent.context)
+                else ImageView(parent.context)
             // ViewPager2 requires pages to fill it.
             image.layoutParams =
                 RecyclerView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             val padding = parent.resources.getDimensionPixelSize(R.dimen.spacing_medium)
-            image.setPadding(padding, padding, padding, padding)
+            if (!blended) image.setPadding(padding, padding, padding, padding)
             return Holder(image)
         }
 

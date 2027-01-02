@@ -48,6 +48,10 @@ object Artwork {
         }
     }
 
+    suspend fun bitmap(url: String): Bitmap? =
+        cache.get(url)
+            ?: withContext(Dispatchers.IO) { fetch(url) }?.also { cache.put(url, it) }
+
     private fun fetch(url: String): Bitmap? =
         try {
             URL(url).openStream().use { BitmapFactory.decodeStream(it) }

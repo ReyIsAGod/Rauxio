@@ -18,10 +18,18 @@
  
 package com.reyisagod.rauxio.playback
 
-import com.reyisagod.rauxio.playback.connect.ConnectDialog
 import com.reyisagod.rauxio.equalizer.EqualizerDialog
 import com.reyisagod.rauxio.util.setGoldTitle
 import android.annotation.SuppressLint
+import javax.inject.Inject
+import com.reyisagod.rauxio.ui.BlendedArt
+import coil3.toBitmap
+import coil3.request.allowHardware
+import coil3.request.ImageRequest
+import coil3.request.Disposable
+import coil3.ImageLoader
+import androidx.constraintlayout.widget.ConstraintLayout
+import android.widget.ImageView
 import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -77,6 +85,9 @@ class PlaybackPanelFragment :
     private val detailModel: DetailViewModel by activityViewModels()
     private val queueModel: QueueViewModel by viewModels()
     private var userAwarePagerCallback: UserAwarePagerCallback? = null
+    @Inject lateinit var imageLoader: ImageLoader
+    private var backdrop: ImageView? = null
+    private var backdropRequest: Disposable? = null
 
     override fun onCreateBinding(inflater: LayoutInflater) =
         FragmentPlaybackPanelBinding.inflate(inflater)
@@ -88,6 +99,9 @@ class PlaybackPanelFragment :
         super.onBindingCreated(binding, savedInstanceState)
 
         // --- UI SETUP ---
+        if (BlendedArt.isEnabled(requireContext())) {
+            backdrop = BlendedArt.addBackdrop(binding.root as ConstraintLayout)
+        }
         binding.root.setOnApplyWindowInsetsListener { view, insets ->
             val bars = insets.systemBarInsetsCompat
             view.updatePadding(bottom = bars.bottom)
@@ -97,6 +111,19 @@ class PlaybackPanelFragment :
         binding.playbackToolbar.apply {
             setNavigationOnClickListener { playbackModel.openMain() }
             setOnMenuItemClickListener(this@PlaybackPanelFragment)
+            // The smallest layout has no song options button beside the title.
+            if (binding.playbackMore == null) {
+                menu.add(R.string.lbl_more).apply {
+                    setIcon(R.drawable.ic_more_24)
+                    setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                    setOnMenuItemClickListener {
+                        playbackModel.song.value?.let {
+                            PlaybackSongMenu.show(this@PlaybackPanelFragment, it)
+                        }
+                        true
+                    }
+                }
+            }
         }
 
         binding.playbackPager?.apply {
@@ -215,14 +242,11 @@ class PlaybackPanelFragment :
         binding.playbackToolbar.setOnMenuItemClickListener(null)
         userAwarePagerCallback?.release()
         binding.playbackPager?.adapter = null
+        backdropRequest?.dispose()
+        backdrop = null
     }
 
     override fun onMenuItemClick(item: MenuItem): Boolean {
-        if (item.itemId == R.id.action_connect) {
-            ConnectDialog().show(parentFragmentManager, "connect")
-            return true
-        }
-
         if (item.itemId == R.id.action_open_equalizer) {
             EqualizerDialog().show(childFragmentManager, "equalizer")
             return true
@@ -249,6 +273,24 @@ class PlaybackPanelFragment :
         binding.playbackArtist.text = song.artists.resolveNames(context)
         binding.playbackAlbum?.text = song.album.name.resolve(context)
         binding.playbackSeekBar?.durationDs = song.durationMs.msToDs()
+        updateBackdrop(song)
+    }
+
+    private fun updateBackdrop(song: Song) {
+        val view = backdrop ?: return
+        backdropRequest?.dispose()
+        backdropRequest =
+            imageLoader.enqueue(
+                ImageRequest.Builder(requireContext())
+                    .data(song.cover)
+                    .size(96)
+                    .allowHardware(false)
+                    .target(
+                        onError = { view.setImageDrawable(null) },
+                        onSuccess = {
+                            view.setImageBitmap(BlendedArt.soften(it.toBitmap()))
+                        })
+                    .build())
     }
 
     private fun updateParent(parent: MusicParent?) {

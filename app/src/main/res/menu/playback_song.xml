@@ -35,4 +35,8 @@
         android:id="@+id/action_search_online"
         android:icon="@drawable/ic_search_24"
         android:title="@string/lbl_search_online" />
+    <item
+        android:id="@+id/action_connect"
+        android:icon="@drawable/ic_devices_24"
+        android:title="@string/lbl_connect" />
 </menu>

@@ -406,7 +406,24 @@ class ExoPlaybackStateHolder(
             this.parent = parent
             sendNewPlaybackEvent = true
         }
-        if (rawQueue != resolveQueue()) {
+        val current = resolveQueue()
+        val sameFiles =
+            rawQueue.heap.size == player.mediaItemCount &&
+                rawQueue.heapIndex == current.heapIndex &&
+                rawQueue.shuffledMapping == current.shuffledMapping &&
+                rawQueue.heap.indices.all {
+                    player.getMediaItemAt(it).localConfiguration?.uri == rawQueue.heap[it].uri
+                }
+        if (rawQueue != current && sameFiles) {
+            // Only the song information changed. Swapping it in place keeps the audio going,
+            // whereas setting the items again re-buffers and is heard as a short pause.
+            player.replaceMediaItems(
+                0, player.mediaItemCount, rawQueue.heap.map { it.buildMediaItem(parent) })
+            if (rawQueue.isShuffled) {
+                player.setShuffleOrder(BetterShuffleOrder(rawQueue.shuffledMapping.toIntArray()))
+            }
+            sendNewPlaybackEvent = true
+        } else if (rawQueue != current) {
             player.setMediaItems(rawQueue.heap.map { it.buildMediaItem(parent) })
             if (rawQueue.isShuffled) {
                 player.shuffleModeEnabled = true

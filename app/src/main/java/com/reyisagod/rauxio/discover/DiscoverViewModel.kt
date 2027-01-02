@@ -102,8 +102,15 @@ constructor(
             client.likeChanges.collect { (uri, liked) -> _liked.value += uri to liked }
         }
         viewModelScope.launch {
+            // The first value is whatever was posted before this screen existed, so a recreated
+            // activity (e.g. after changing the logo) must not show it again. Consuming also lets
+            // the same message be posted twice in a row.
+            downloads.messageEvent.consume()
             downloads.messageEvent.flow.collect { message ->
-                message?.let { _message.value = it }
+                if (message != null) {
+                    downloads.messageEvent.consume()
+                    _message.value = message
+                }
             }
         }
     }

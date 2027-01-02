@@ -680,4 +680,17 @@
     <string name="err_delete">Could not delete the song</string>
     <string name="lng_eq_setting">Sliders, presets and IEM target matching</string>
     <string name="lbl_connect">Connect to a device</string>
+    <string name="fmt_eq_bands">Bands: %d</string>
+    <string name="lbl_eq_preamp">Preamp</string>
+    <string name="lbl_eq_tone">Tone</string>
+    <string name="lbl_eq_bass">Bass</string>
+    <string name="lbl_eq_treble">Treble</string>
+    <string name="lbl_eq_stereo">Stereo and effects</string>
+    <string name="lbl_eq_width">Stereo width</string>
+    <string name="lbl_eq_balance">Balance</string>
+    <string name="lbl_eq_reverb">Reverb</string>
+    <string name="lbl_eq_mono">Mono</string>
+    <string name="lbl_eq_limiter">Limiter (louder, no clipping)</string>
+    <string name="set_blended_cover">Blended cover art</string>
+    <string name="set_blended_cover_desc">Fade the cover into the player, like Poweramp</string>
 </resources>

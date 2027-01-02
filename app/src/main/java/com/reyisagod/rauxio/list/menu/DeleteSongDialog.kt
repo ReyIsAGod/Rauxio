@@ -37,6 +37,7 @@ import com.reyisagod.rauxio.util.showToast
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import com.reyisagod.rauxio.playback.state.PlaybackStateManager
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber as L
@@ -45,6 +46,7 @@ import timber.log.Timber as L
 @AndroidEntryPoint
 class DeleteSongDialog : DialogFragment() {
     @Inject lateinit var music: MusicRepository
+    @Inject lateinit var playbackManager: PlaybackStateManager
 
     // Android's own confirmation, needed for files that this app did not create.
     private val systemConfirm =
@@ -98,6 +100,13 @@ class DeleteSongDialog : DialogFragment() {
 
     private fun done() {
         requireContext().showToast(R.string.lng_deleted)
+        // Drop it from the queue before the library reloads, so that deleting the playing song
+        // moves on to the next one. From the end, so that earlier indices stay valid.
+        val uri = Uri.parse(requireArguments().getString(URI))
+        playbackManager.queue.indices
+            .filter { playbackManager.queue[it].uri == uri }
+            .asReversed()
+            .forEach { playbackManager.removeQueueItem(it) }
         music.requestIndex(true)
         dismiss()
     }

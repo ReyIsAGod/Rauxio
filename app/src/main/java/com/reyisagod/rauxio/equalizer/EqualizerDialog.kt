@@ -19,6 +19,12 @@ package com.reyisagod.rauxio.equalizer
 
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import android.app.Dialog
+import kotlin.math.abs
+import java.text.DecimalFormat
+import android.widget.HorizontalScrollView
+import android.widget.FrameLayout
+import android.view.MotionEvent
+import android.annotation.SuppressLint
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -55,7 +61,7 @@ class EqualizerDialog : DialogFragment() {
     @Inject lateinit var repository: IemRepository
     @Inject lateinit var uiSettings: UISettings
 
-    private val sliders = mutableListOf<Slider>()
+    private lateinit var bands: LinearLayout
     private lateinit var iemButton: MaterialButton
     private lateinit var targetButton: MaterialButton
     private lateinit var loading: LinearProgressIndicator
@@ -104,47 +110,84 @@ class EqualizerDialog : DialogFragment() {
                 setOnCheckedChangeListener { _, checked -> equalizer.enabled = checked }
             })
 
-        sliders.clear()
-        Equalizer.FREQUENCIES.forEachIndexed { i, frequency ->
-            val name =
-                if (frequency < 1000) "${frequency.toInt()} Hz"
-                else "${(frequency / 1000).toInt()} kHz"
-            val value = label("")
-            fun show(gain: Float) {
-                value.text = "%+.1f".format(gain)
+        fun heading(text: Int) =
+            label(getString(text)).apply {
+                textSize = 18f
+                setPadding(0, gap, 0, gap / 2)
             }
-            val slider =
-                Slider(context).apply {
-                    valueFrom = -12f
-                    valueTo = 12f
-                    this.value = equalizer.gains[i].toFloat().coerceIn(-12f, 12f)
-                    contentDescription = name
-                    addOnChangeListener { _, gain, fromUser ->
-                        show(gain)
-                        if (fromUser) {
-                            equalizer.gains =
-                                equalizer.gains.copyOf().also {
-                                    it[i] = (gain * 10).roundToInt() / 10.0
-                                }
-                        }
-                    }
-                }
-            show(slider.value)
-            sliders += slider
+        /** A labelled horizontal slider. */
+        fun knob(
+            title: Int,
+            from: Float,
+            to: Float,
+            initial: Float,
+            format: String,
+            set: (Float) -> Unit
+        ) {
+            val name = getString(title)
+            val text = label(format.format(name, initial))
+            body.addView(text)
             body.addView(
-                LinearLayout(context).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    addView(label(name), gap * 4, ViewGroup.LayoutParams.WRAP_CONTENT)
-                    addView(slider, LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(value, gap * 3, ViewGroup.LayoutParams.WRAP_CONTENT)
+                Slider(context).apply {
+                    valueFrom = from
+                    valueTo = to
+                    value = initial.coerceIn(from, to)
+                    contentDescription = name
+                    addOnChangeListener { _, new, fromUser ->
+                        text.text = format.format(name, new)
+                        if (fromUser) set(new)
+                    }
                 })
         }
+
+        val bandsButton = button("") {}
+        bandsButton.setOnClickListener {
+            val counts = Equalizer.BAND_SETS.keys.toList()
+            equalizer.setBandCount(counts[(counts.indexOf(equalizer.bandCount) + 1) % counts.size])
+            bandsButton.text = getString(R.string.fmt_eq_bands, equalizer.bandCount)
+            showBands()
+        }
+        bandsButton.text = getString(R.string.fmt_eq_bands, equalizer.bandCount)
+        body.addView(bandsButton)
+        knob(R.string.lbl_eq_preamp, -12f, 12f, equalizer.preamp, "%s  %+.1f dB") {
+            equalizer.preamp = it
+        }
+        bands = LinearLayout(context)
+        body.addView(HorizontalScrollView(context).apply { addView(bands) })
+        showBands()
+
+        body.addView(heading(R.string.lbl_eq_tone))
+        knob(R.string.lbl_eq_bass, -12f, 12f, equalizer.bass, "%s  %+.1f dB") { equalizer.bass = it }
+        knob(R.string.lbl_eq_treble, -12f, 12f, equalizer.treble, "%s  %+.1f dB") {
+            equalizer.treble = it
+        }
+
+        body.addView(heading(R.string.lbl_eq_stereo))
+        knob(R.string.lbl_eq_width, 0f, 200f, equalizer.width, "%s  %.0f%%") { equalizer.width = it }
+        knob(R.string.lbl_eq_balance, -100f, 100f, equalizer.balance, "%s  %+.0f") {
+            equalizer.balance = it
+        }
+        knob(R.string.lbl_eq_reverb, 0f, 100f, equalizer.reverb, "%s  %.0f%%") {
+            equalizer.reverb = it
+        }
+        body.addView(
+            MaterialSwitch(context).apply {
+                setText(R.string.lbl_eq_mono)
+                isChecked = equalizer.mono
+                setOnCheckedChangeListener { _, checked -> equalizer.mono = checked }
+            })
+        body.addView(
+            MaterialSwitch(context).apply {
+                setText(R.string.lbl_eq_limiter)
+                isChecked = equalizer.limiter
+                setOnCheckedChangeListener { _, checked -> equalizer.limiter = checked }
+            })
 
         body.addView(button(getString(R.string.lbl_eq_save), ::savePreset))
         body.addView(button(getString(R.string.lbl_eq_presets), ::showPresets))
         body.addView(
             button(getString(R.string.lbl_eq_reset)) {
-                setGains(DoubleArray(Equalizer.FREQUENCIES.size))
+                setGains(DoubleArray(equalizer.bandCount))
             })
 
         body.addView(
@@ -169,8 +212,69 @@ class EqualizerDialog : DialogFragment() {
     }
 
     private fun setGains(values: DoubleArray) {
-        equalizer.gains = values.copyOf()
-        sliders.forEachIndexed { i, slider -> slider.value = values[i].toFloat() }
+        equalizer.gains = Equalizer.resample(values, equalizer.frequencies)
+        showBands()
+    }
+
+    /** One upright slider per band. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun showBands() {
+        val context = bands.context
+        val density = resources.displayMetrics.density
+        fun px(dp: Int) = (dp * density).toInt()
+        fun label(text: String) =
+            TextView(context).apply {
+                this.text = text
+                textSize = 11f
+                gravity = Gravity.CENTER
+            }
+        bands.removeAllViews()
+        equalizer.frequencies.forEachIndexed { i, frequency ->
+            val name =
+                if (frequency < 1000) DecimalFormat("0.#").format(frequency)
+                else DecimalFormat("0.##").format(frequency / 1000) + "k"
+            val value = label("%+.1f".format(equalizer.gains[i]))
+            var downX = 0f
+            var downY = 0f
+            val slider =
+                Slider(context).apply {
+                    valueFrom = -12f
+                    valueTo = 12f
+                    this.value = equalizer.gains[i].toFloat().coerceIn(-12f, 12f)
+                    contentDescription = "$name Hz"
+                    rotation = 270f
+                    addOnChangeListener { _, gain, fromUser ->
+                        value.text = "%+.1f".format(gain)
+                        if (fromUser) {
+                            equalizer.gains =
+                                equalizer.gains.copyOf().also {
+                                    it[i] = (gain * 10).roundToInt() / 10.0
+                                }
+                        }
+                    }
+                    // Up and down moves the slider; sideways scrolls the row of bands.
+                    setOnTouchListener { view, event ->
+                        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                            downX = event.rawX
+                            downY = event.rawY
+                            view.parent.requestDisallowInterceptTouchEvent(true)
+                        } else if (event.actionMasked == MotionEvent.ACTION_MOVE &&
+                            abs(event.rawX - downX) > 1.5f * abs(event.rawY - downY)) {
+                            view.parent.requestDisallowInterceptTouchEvent(false)
+                        }
+                        false
+                    }
+                }
+            val track = FrameLayout(context)
+            track.addView(slider, FrameLayout.LayoutParams(px(200), px(44), Gravity.CENTER))
+            bands.addView(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(value, px(44), ViewGroup.LayoutParams.WRAP_CONTENT)
+                    addView(track, px(44), px(200))
+                    addView(label(name), px(44), ViewGroup.LayoutParams.WRAP_CONTENT)
+                })
+        }
     }
 
     private fun savePreset() {
@@ -191,13 +295,14 @@ class EqualizerDialog : DialogFragment() {
     }
 
     private fun showPresets() {
-        val presets = equalizer.presets()
-        if (presets.isEmpty()) {
-            requireContext().showToast(R.string.lng_eq_no_presets)
-            return
-        }
-        val names = presets.keys.sorted()
+        val own = equalizer.presets()
+        val presets = Equalizer.builtIn() + own
+        val names = own.keys.sorted() + (Equalizer.builtIn().keys - own.keys)
         choose(R.string.lbl_eq_presets, names) { name ->
+            if (name !in own) {
+                setGains(presets.getValue(name))
+                return@choose
+            }
             MaterialAlertDialogBuilder(requireContext())
                 .setTitle(name)
                 .setPositiveButton(R.string.lbl_eq_load) { _, _ ->

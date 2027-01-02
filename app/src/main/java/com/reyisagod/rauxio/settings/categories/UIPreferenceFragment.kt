@@ -77,6 +77,14 @@ class UIPreferenceFragment : BasePreferenceFragment(R.xml.preferences_ui) {
                         true
                     }
             }
+            getString(R.string.set_key_blended_cover) -> {
+                preference.onPreferenceChangeListener =
+                    Preference.OnPreferenceChangeListener { _, _ ->
+                        // The players read this when they are built.
+                        requireActivity().recreate()
+                        true
+                    }
+            }
             getString(R.string.set_key_accent) -> {
                 L.d("Configuring accent setting")
                 preference.summary = getString(uiSettings.accent.name)
