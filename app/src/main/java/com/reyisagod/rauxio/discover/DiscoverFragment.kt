@@ -103,7 +103,9 @@ class DiscoverFragment : Fragment(R.layout.fragment_discover) {
             }
         adapter?.submit(rows)
         // Re-renders after returning to the screen should keep the scroll position.
-        if (content != shown) binding?.discoverRecycler?.scrollToPosition(0)
+        // Parts of the home screen arrive one by one, which must not move the list either.
+        val updated = content is DiscoverContent.Home && shown is DiscoverContent.Home
+        if (content != shown && !updated) binding?.discoverRecycler?.scrollToPosition(0)
         shown = content
     }
 

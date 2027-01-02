@@ -69,6 +69,7 @@ constructor(
     private val actionButtons = mutableMapOf<Int, RippleFixMaterialButton>()
     @SuppressLint("RestrictedApi") private var menuBuilder = MenuBuilder(context)
     private var brandGradientListenerAdded = false
+    private var isTitleCentered = false
 
     /** Whether the current theme is Gold (see Theme.Auxio.Gold). */
     private val isGoldTheme: Boolean by lazy {
@@ -106,6 +107,7 @@ constructor(
 
         val titleCentered =
             materialToolbarAttrs.getBoolean(MR.styleable.MaterialToolbar_titleCentered, false)
+        isTitleCentered = titleCentered
         binding.toolbarTitle.apply {
             text = toolbarAttrs.getText(AR.styleable.Toolbar_title)
             isVisible = !text.isNullOrEmpty()
@@ -167,6 +169,39 @@ constructor(
         if (menuResId != 0) {
             inflateMenu(menuResId)
         }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (isTitleCentered) balanceTitleMargins()
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * The title sits between the navigation button and the actions, which rarely have the same
+     * width. Pad the narrower side so that a centered title is centered on the whole toolbar.
+     */
+    private fun balanceTitleMargins() {
+        val navigation = binding.toolbarNavigationButton
+        val actions = binding.toolbarActionGroup
+        val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+
+        var start = 0
+        if (navigation.isVisible) {
+            navigation.measure(unspecified, unspecified)
+            // Includes the button's negative end margin.
+            start =
+                navigation.measuredWidth + (navigation.layoutParams as MarginLayoutParams).marginEnd
+        }
+        var end = 0
+        if (actions.isVisible) {
+            actions.measure(unspecified, unspecified)
+            end = actions.measuredWidth
+        }
+
+        val side = maxOf(start, end) + resources.getDimensionPixelSize(R.dimen.spacing_medium)
+        val params = binding.toolbarContentFrame.layoutParams as MarginLayoutParams
+        params.leftMargin = side - if (isRtl) end else start
+        params.rightMargin = side - if (isRtl) start else end
     }
 
     override fun addView(child: View?, index: Int, params: ViewGroup.LayoutParams?) {

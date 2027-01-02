@@ -33,16 +33,21 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.reyisagod.rauxio.R
 import com.reyisagod.rauxio.discover.pipe.Candidate
 import com.reyisagod.rauxio.discover.pipe.TrackMatcher
 import com.reyisagod.rauxio.discover.recognize.Match
 import com.reyisagod.rauxio.discover.recognize.SongRecognizer
+import com.reyisagod.rauxio.discover.spotify.CachedHome
+import com.reyisagod.rauxio.discover.spotify.FeedCache
 import com.reyisagod.rauxio.discover.spotify.HomeItem
 import com.reyisagod.rauxio.discover.spotify.HomeSection
 import com.reyisagod.rauxio.discover.spotify.SpotifyAuthException
@@ -83,6 +88,7 @@ constructor(
     private val follower: ArtistFollower,
     private val editor: LocalSongEditor,
     private val source: PipeAudioSource,
+    private val feedCache: FeedCache,
 ) : ViewModel() {
     val saved = library.playlists
     private val _message = MutableStateFlow<Int?>(null)
@@ -133,21 +139,53 @@ constructor(
         }
     }
 
+    /** Shows the saved home screen at once, then replaces each part as its request returns. */
     fun showHome() = load {
-        // Either half is useful alone, so only fail if both do.
-        val playlists = attempt { client.playlists() }
-        val feed = attempt { client.home() }
-        if (playlists.isFailure && feed.isFailure) playlists.getOrThrow()
-        val sections =
-            feed.getOrNull()?.sections.orEmpty()
-                .map { it.copy(items = filter.items(it.items)) }
-                .filter { it.items.isNotEmpty() }
-        DiscoverContent.Home(
-            feed.getOrNull()?.greeting.orEmpty(),
-            playlists.getOrDefault(emptyList()),
-            sections,
-            attempt { client.followedArtists() }.getOrDefault(emptyList()))
+        val generation = feedCache.generation
+        val cached = withContext(Dispatchers.IO) { feedCache.load() }
+        var home = cached ?: CachedHome()
+        if (cached != null) _content.value = content(cached)
+
+        fun update(next: CachedHome) {
+            home = next
+            _content.value = content(next)
+        }
+
+        var failure: IOException? = null
+        var loaded = 0
+        coroutineScope {
+            launch {
+                attempt { client.playlists() }
+                    .onSuccess { update(home.copy(playlists = it)); loaded++ }
+                    .onFailure { failure = it as IOException }
+            }
+            launch {
+                attempt { client.home() }
+                    .onSuccess {
+                        update(home.copy(greeting = it.greeting, sections = it.sections))
+                        loaded++
+                    }
+                    .onFailure { failure = it as IOException }
+            }
+            launch {
+                attempt { client.followedArtists() }
+                    .onSuccess { update(home.copy(artists = it)) }
+            }
+        }
+        // Either of the first two is useful alone, so only fail with nothing at all to show.
+        if (cached == null && loaded == 0) failure?.let { throw it }
+        withContext(Dispatchers.IO) { feedCache.save(home, generation) }
+        content(home)
     }
+
+    private fun content(home: CachedHome) =
+        DiscoverContent.Home(
+            home.greeting,
+            home.playlists,
+            home.sections
+                .map { it.copy(items = filter.items(it.items)) }
+                .filter { it.items.isNotEmpty() },
+            home.artists)
 
     private suspend fun <T> attempt(block: suspend () -> T): Result<T> =
         try {

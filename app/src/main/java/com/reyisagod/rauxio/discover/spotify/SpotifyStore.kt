@@ -37,30 +37,39 @@ class SpotifyStore @Inject constructor(@ApplicationContext context: Context) {
     private val prefs = context.getSharedPreferences("spotify_session", Context.MODE_PRIVATE)
 
     var cookie: String?
-        get() {
-            val stored = prefs.getString(KEY, null) ?: return null
-            return try {
-                val (iv, data) = stored.split(":").map { Base64.decode(it, Base64.NO_WRAP) }
-                val cipher = Cipher.getInstance(TRANSFORM)
-                cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
-                String(cipher.doFinal(data))
-            } catch (e: GeneralSecurityException) {
-                // For example, a backup restored onto another device. Treat as signed out.
-                null
-            }
-        }
-        set(value) {
-            if (value == null) {
-                prefs.edit { remove(KEY) }
-                return
-            }
+        get() = read(KEY)
+        set(value) = write(KEY, value)
+
+    /** The last access token as "expiry:token", so that a restart need not fetch a new one. */
+    var session: String?
+        get() = read(SESSION_KEY)
+        set(value) = write(SESSION_KEY, value)
+
+    private fun read(name: String): String? {
+        val stored = prefs.getString(name, null) ?: return null
+        return try {
+            val (iv, data) = stored.split(":").map { Base64.decode(it, Base64.NO_WRAP) }
             val cipher = Cipher.getInstance(TRANSFORM)
-            cipher.init(Cipher.ENCRYPT_MODE, key())
-            val parts = listOf(cipher.iv, cipher.doFinal(value.toByteArray()))
-            prefs.edit {
-                putString(KEY, parts.joinToString(":") { Base64.encodeToString(it, Base64.NO_WRAP) })
-            }
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+            String(cipher.doFinal(data))
+        } catch (e: GeneralSecurityException) {
+            // For example, a backup restored onto another device. Treat as signed out.
+            null
         }
+    }
+
+    private fun write(name: String, value: String?) {
+        if (value == null) {
+            prefs.edit { remove(name) }
+            return
+        }
+        val cipher = Cipher.getInstance(TRANSFORM)
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val parts = listOf(cipher.iv, cipher.doFinal(value.toByteArray()))
+        prefs.edit {
+            putString(name, parts.joinToString(":") { Base64.encodeToString(it, Base64.NO_WRAP) })
+        }
+    }
 
     private fun key(): SecretKey {
         val keyStore = KeyStore.getInstance(PROVIDER).apply { load(null) }
@@ -77,6 +86,7 @@ class SpotifyStore @Inject constructor(@ApplicationContext context: Context) {
 
     private companion object {
         const val KEY = "sp_dc"
+        const val SESSION_KEY = "session"
         const val ALIAS = "rauxio_spotify"
         const val PROVIDER = "AndroidKeyStore"
         const val TRANSFORM = "AES/GCM/NoPadding"

@@ -42,7 +42,10 @@ class SpotifyAuthException : IOException("Spotify sign-in required")
  * unofficial and can change without notice.
  */
 @Singleton
-class SpotifyClient @Inject constructor(private val store: SpotifyStore) {
+class SpotifyClient @Inject constructor(
+    private val store: SpotifyStore,
+    private val feedCache: FeedCache,
+) {
     private class Token(val value: String, val expiresAtMs: Long)
 
     private val mutex = Mutex()
@@ -56,15 +59,19 @@ class SpotifyClient @Inject constructor(private val store: SpotifyStore) {
     /** Verifies the cookie by exchanging it for a token, and only then stores it. */
     suspend fun signIn(cookie: String) = io {
         mutex.withLock {
-            token = fetchToken(cookie)
+            val fresh = fetchToken(cookie)
+            feedCache.clear()
             store.cookie = cookie
+            keep(fresh)
         }
     }
 
     suspend fun signOut() = io {
         mutex.withLock {
             token = null
+            store.session = null
             store.cookie = null
+            feedCache.clear()
         }
     }
 
@@ -183,10 +190,10 @@ class SpotifyClient @Inject constructor(private val store: SpotifyStore) {
         val operation = JSONObject()
             .put("kind", "UPDATE_LIST_ATTRIBUTES")
             .put("updateListAttributes", attributes)
-        val response = request(
+        val response = authorized { access -> request(
             CREATE_URL,
             mapOf(
-                "Authorization" to "Bearer ${accessToken()}",
+                "Authorization" to "Bearer $access",
                 "Content-Type" to "application/json",
                 "Accept" to "application/json",
                 // The web player's endpoint, so send what the web player and the plugin send.
@@ -194,7 +201,7 @@ class SpotifyClient @Inject constructor(private val store: SpotifyStore) {
                 "App-Platform" to "WebPlayer",
             ),
             JSONObject().put("ops", JSONArray().put(operation)).toString(),
-        )
+        ) }
         val uri = JSONObject(response).getString("uri")
         for (batch in trackUris.chunked(100)) {
             val position = JSONObject()
@@ -296,8 +303,7 @@ class SpotifyClient @Inject constructor(private val store: SpotifyStore) {
             .put("operationName", operation)
             .put("variables", variables)
             .put("extensions", JSONObject().put("persistedQuery", persisted))
-        val access = accessToken()
-        return request(
+        return authorized { access -> request(
             QUERY_URL,
             mapOf(
                 "Authorization" to "Bearer $access",
@@ -305,17 +311,44 @@ class SpotifyClient @Inject constructor(private val store: SpotifyStore) {
                 "Accept" to "application/json",
             ),
             body.toString(),
-        )
+        ) }
+    }
+
+    /** A saved token can be revoked early, so get a new one once before giving up. */
+    private suspend fun <T> authorized(call: (String) -> T): T {
+        val access = accessToken()
+        return try {
+            call(access)
+        } catch (e: SpotifyAuthException) {
+            mutex.withLock {
+                if (token?.value == access) {
+                    token = null
+                    store.session = null
+                }
+            }
+            call(accessToken())
+        }
+    }
+
+    private fun keep(fresh: Token) {
+        token = fresh
+        store.session = "${fresh.expiresAtMs}:${fresh.value}"
+    }
+
+    private fun savedToken(): Token? {
+        val parts = store.session?.split(":", limit = 2) ?: return null
+        val expiry = parts[0].toLongOrNull() ?: return null
+        return parts.getOrNull(1)?.let { Token(it, expiry) }
     }
 
     private suspend fun accessToken(): String =
         mutex.withLock {
-            val current = token
+            val current = token ?: savedToken()?.also { token = it }
             if (current != null && current.expiresAtMs - System.currentTimeMillis() > 60_000) {
                 current.value
             } else {
                 val cookie = store.cookie ?: throw SpotifyAuthException()
-                fetchToken(cookie).also { token = it }.value
+                fetchToken(cookie).also(::keep).value
             }
         }
 
@@ -346,23 +379,24 @@ class SpotifyClient @Inject constructor(private val store: SpotifyStore) {
         body: String? = null,
     ): String {
         val connection = URL(url).openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = 30_000
-            connection.readTimeout = 30_000
-            connection.setRequestProperty("User-Agent", USER_AGENT)
-            headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
-            if (body != null) {
-                connection.requestMethod = "POST"
-                connection.doOutput = true
-                connection.outputStream.use { it.write(body.toByteArray()) }
-            }
-            val code = connection.responseCode
-            if (code == 401) throw SpotifyAuthException()
-            if (code >= 400) throw IOException("Spotify request failed with status $code")
-            return connection.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            connection.disconnect()
+        // No disconnect(): fully read connections are kept for the next request.
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 30_000
+        connection.setRequestProperty("User-Agent", USER_AGENT)
+        headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
+        if (body != null) {
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.outputStream.use { it.write(body.toByteArray()) }
         }
+        val code = connection.responseCode
+        if (code >= 400) {
+            // Reading the error body to the end lets the connection be reused.
+            connection.errorStream?.use { it.readBytes() }
+            if (code == 401) throw SpotifyAuthException()
+            throw IOException("Spotify request failed with status $code")
+        }
+        return connection.inputStream.bufferedReader().use { it.readText() }
     }
 
     private companion object {

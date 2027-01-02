@@ -287,7 +287,7 @@ class DiscoverPanelFragment :
         backdropJob?.cancel()
         backdropJob =
             viewLifecycleOwner.lifecycleScope.launch {
-                val bitmap = url?.let { Artwork.bitmap(it) }
+                val bitmap = url?.let { Artwork.bitmap(requireContext().applicationContext, it) }
                 view.setImageBitmap(bitmap?.let(BlendedArt::soften))
             }
     }
