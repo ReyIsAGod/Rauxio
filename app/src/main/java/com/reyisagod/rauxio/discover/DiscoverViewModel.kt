@@ -146,7 +146,7 @@ constructor(
         var home = cached ?: CachedHome()
         if (cached != null) _content.value = content(cached)
 
-        fun update(next: CachedHome) {
+        suspend fun update(next: CachedHome) {
             home = next
             _content.value = content(next)
         }
@@ -178,7 +178,7 @@ constructor(
         content(home)
     }
 
-    private fun content(home: CachedHome) =
+    private suspend fun content(home: CachedHome) =
         DiscoverContent.Home(
             home.greeting,
             home.playlists,
